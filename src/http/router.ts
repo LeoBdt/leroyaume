@@ -1,5 +1,6 @@
 import { type ActivityQuery, listActivity } from "../core/audit";
 import { disconnectGithub, readGithub } from "../core/github";
+import { inspectRepository } from "../core/github-app";
 import { readHealth } from "../core/health";
 import { listMembers, type Member, parseMemberChange, updateMember } from "../core/members";
 import type { Permission } from "../core/permissions";
@@ -42,6 +43,7 @@ const STATUS: Record<RefusalCode, number> = {
   subdomain_taken: 409,
   subdomain_reserved: 409,
   repository_unavailable: 403,
+  github_unavailable: 502,
   conflict: 409,
   too_many: 429,
 };
@@ -153,6 +155,13 @@ async function handleProjects(request: Request, env: Env, route: string, member:
 async function handleGithub(request: Request, env: Env, route: string, member: Member): Promise<Response | null> {
   if (route === "GET /api/github") {
     return json({ ...(await readGithub(env.DB, member)), installUrl: env.GITHUB_INSTALL_URL });
+  }
+  const inspected = route.match(/^GET \/api\/github\/repositories\/([1-9]\d{0,14})$/)?.[1];
+  if (inspected) {
+    // Chaque lecture appelle GitHub plusieurs fois.
+    if (!(await env.CHANGE_LIMIT.limit({ key: `inspect:${member.id}` })).success) throw new Refusal("too_many");
+    const key = { clientId: env.GITHUB_CLIENT_ID, privateKey: env.GITHUB_PRIVATE_KEY };
+    return json({ detection: await inspectRepository(env.DB, key, member, Number(inspected)) });
   }
   if (route === "GET /api/github/callback") return finishGithub(request, env, member);
   if (route === "POST /api/github/connect") {

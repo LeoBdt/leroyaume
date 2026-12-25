@@ -12,6 +12,7 @@ export type RefusalCode =
   | "subdomain_taken"
   | "subdomain_reserved"
   | "repository_unavailable"
+  | "github_unavailable"
   | "conflict"
   | "too_many";
 

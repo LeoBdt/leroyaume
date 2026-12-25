@@ -8,7 +8,12 @@ import { sha256 } from "./sessions";
  * liste ne contient que des dépôts où l'application est installée et où la personne a le droit d'écrire.
  */
 
-const API = "https://api.github.com";
+export const API = "https://api.github.com";
+export const GITHUB_HEADERS = {
+  Accept: "application/vnd.github+json",
+  "User-Agent": "leroyaume",
+  "X-GitHub-Api-Version": "2022-11-28",
+};
 const PER_PAGE = 100;
 /** Un Worker a un nombre limité d'appels par requête. */
 const MAX_PAGES = 20;
@@ -32,6 +37,8 @@ export interface GithubAccount {
   syncedAt: number;
   /** Faux si la personne a trop de dépôts pour qu'ils soient tous lus. */
   complete: boolean;
+  /** Vrai si l'application a été autorisée sur tous les dépôts d'un compte. */
+  allRepositories: boolean;
   /** Vrai s'il faut actualiser la liste avant de choisir un dépôt. */
   expired: boolean;
 }
@@ -71,11 +78,13 @@ async function readRepositories(get: (path: string) => Promise<Record<string, un
   if (!Array.isArray(installations)) throw new Error("github_installations_shape");
   const found = new Map<number, Found>();
   const complete = Number(installed) <= installations.length;
+  let allRepositories = false;
   let pages = 0;
-  for (const { id, suspended_at } of installations as { id: unknown; suspended_at?: unknown }[]) {
+  for (const { id, suspended_at, repository_selection } of installations as Record<string, unknown>[]) {
     if (!isId(id) || suspended_at) continue;
+    if (repository_selection === "all") allRepositories = true;
     for (let page = 1; ; page++) {
-      if (++pages > MAX_PAGES) return { repositories: [...found.values()], complete: false };
+      if (++pages > MAX_PAGES) return { repositories: [...found.values()], complete: false, allRepositories };
       const body = await get(`/user/installations/${id}/repositories?per_page=${PER_PAGE}&page=${page}`);
       if (!Array.isArray(body.repositories)) throw new Error("github_repositories_shape");
       for (const value of body.repositories) {
@@ -85,7 +94,7 @@ async function readRepositories(get: (path: string) => Promise<Record<string, un
       if (body.repositories.length < PER_PAGE) break;
     }
   }
-  return { repositories: [...found.values()], complete };
+  return { repositories: [...found.values()], complete, allRepositories };
 }
 
 /** Échange le code contre la liste des dépôts, et la garde. */
@@ -97,10 +106,9 @@ export async function connectGithub(
   code: string,
   verifier: string,
 ): Promise<void> {
-  const headers = { Accept: "application/vnd.github+json", "User-Agent": "leroyaume" };
   const exchange = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
-    headers: { ...headers, Accept: "application/json" },
+    headers: { ...GITHUB_HEADERS, Accept: "application/json" },
     body: new URLSearchParams({
       client_id: app.clientId,
       client_secret: app.clientSecret,
@@ -118,7 +126,7 @@ export async function connectGithub(
   try {
     const get = async (path: string) => {
       const response = await fetch(API + path, {
-        headers: { ...headers, Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" },
+        headers: { ...GITHUB_HEADERS, Authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) throw new Error(`github_api_${response.status}`);
@@ -126,15 +134,16 @@ export async function connectGithub(
     };
     const { id, login } = await get("/user");
     if (!isId(id) || typeof login !== "string" || !/^[\w-]{1,100}$/.test(login)) throw new Error("github_user_shape");
-    const { repositories, complete } = await readRepositories(get);
+    const { repositories, complete, allRepositories } = await readRepositories(get);
     await db.batch([
       // Les anciens dépôts partent avec l'ancien compte.
       db.prepare("DELETE FROM github_accounts WHERE member_id = ?").bind(member.id),
       db
         .prepare(
-          "INSERT INTO github_accounts (member_id, github_id, login, complete, synced_at) VALUES (?, ?, ?, ?, ?)",
+          `INSERT INTO github_accounts (member_id, github_id, login, complete, all_repositories, synced_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
         )
-        .bind(member.id, id, login, complete ? 1 : 0, Date.now()),
+        .bind(member.id, id, login, complete ? 1 : 0, allRepositories ? 1 : 0, Date.now()),
       db
         .prepare(
           `INSERT INTO github_repositories (member_id, repository_id, installation_id, name, private, default_branch)
@@ -152,7 +161,7 @@ export async function connectGithub(
   } finally {
     await fetch(`${API}/applications/${app.clientId}/token`, {
       method: "DELETE",
-      headers: { ...headers, Authorization: `Basic ${btoa(`${app.clientId}:${app.clientSecret}`)}` },
+      headers: { ...GITHUB_HEADERS, Authorization: `Basic ${btoa(`${app.clientId}:${app.clientSecret}`)}` },
       body: JSON.stringify({ access_token: token }),
       signal: AbortSignal.timeout(8000),
     }).catch(() => {});
@@ -174,12 +183,18 @@ export async function readGithub(
   member: Member,
 ): Promise<{ account: GithubAccount | null; repositories: Repository[] }> {
   const row = await db
-    .prepare("SELECT login, complete, synced_at FROM github_accounts WHERE member_id = ?")
+    .prepare("SELECT login, complete, all_repositories, synced_at FROM github_accounts WHERE member_id = ?")
     .bind(member.id)
-    .first<{ login: string; complete: number; synced_at: number }>();
+    .first<{ login: string; complete: number; all_repositories: number; synced_at: number }>();
   if (!row) return { account: null, repositories: [] };
   const expired = row.synced_at < oldestValid();
-  const account = { login: row.login, syncedAt: row.synced_at, complete: row.complete === 1, expired };
+  const account = {
+    login: row.login,
+    syncedAt: row.synced_at,
+    complete: row.complete === 1,
+    allRepositories: row.all_repositories === 1,
+    expired,
+  };
   if (expired) return { account, repositories: [] };
   const { results } = await db
     .prepare(
@@ -196,6 +211,17 @@ export async function readGithub(
   }));
   return { account, repositories };
 }
+
+/** Un dépôt de la liste de cette personne, si elle est à jour. */
+export const findRepository = (db: D1Database, member: Member, id: number) =>
+  db
+    .prepare(
+      `SELECT r.name, r.installation_id, r.default_branch FROM github_repositories r
+       JOIN github_accounts a ON a.member_id = r.member_id
+       WHERE r.member_id = ? AND r.repository_id = ? AND a.synced_at >= ?`,
+    )
+    .bind(member.id, id, oldestValid())
+    .first<{ name: string; installation_id: number; default_branch: string }>();
 
 /** Colonnes qui rattachent un projet à ce dépôt, ou `null` si la personne n'a pas prouvé qu'elle y a accès. */
 export async function linkRepository(
