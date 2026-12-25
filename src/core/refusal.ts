@@ -11,7 +11,11 @@ export type RefusalCode =
   | "limit_reached"
   | "subdomain_taken"
   | "subdomain_reserved"
+  | "service_name_taken"
+  | "service_limit"
+  | "last_service"
   | "repository_unavailable"
+  | "github_unavailable"
   | "conflict"
   | "too_many";
 

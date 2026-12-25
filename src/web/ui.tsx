@@ -22,6 +22,8 @@ const ICONS = {
   key: "M12 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0M11 12l9-9M16 7l3 3",
   git: "M8.5 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M8.5 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M20.5 9a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M6 8.5v7M18 11.5c0 3-6 2-12 4",
   eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+  check: "m5 12 5 5 9-10",
+  back: "M19 12H5M11 6l-6 6 6 6",
   search: "M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0M16.5 16.5 21 21",
   bell: "M6 17v-6a6 6 0 0 1 12 0v6l2 1H4zM10 21h4",
   more: "M5 11h2v2H5zM11 11h2v2h-2zM17 11h2v2h-2z",
@@ -173,6 +175,28 @@ export const Code = ({ children }: { children: string }) => (
   </div>
 );
 
+/** Ce qu'on peut aussi demander à son agent. « Copier » attend que les agents puissent se connecter au site. */
+export const AgentCard = ({ children }: { children: string }) => (
+  <section className="card gold" aria-labelledby="agent-title">
+    <CardHead id="agent-title" title="Ou demande à ton agent">
+      <button type="button" className="btn sm" disabled>
+        <Icon name="copy" />
+        Copier
+      </button>
+    </CardHead>
+    <p>« {children} »</p>
+  </section>
+);
+
+/** Emplacement d'une liste qui arrive : la page garde sa forme en attendant. */
+export const Skeleton = ({ rows }: { rows: number }) => (
+  <div className="skeleton" aria-hidden="true">
+    {Array.from({ length: rows }, (_, row) => `ligne-${row}`).map((row) => (
+      <i key={row} />
+    ))}
+  </div>
+);
+
 /** `page` : l'avis tient lieu de page entière, son titre est donc celui de la page. */
 export const Notice = ({ title, page, children }: { title: string; page?: boolean; children?: ReactNode }) => (
   <div className="card empty">
@@ -185,7 +209,7 @@ export function Switch(props: {
   label: string;
   hint: ReactNode;
   checked: boolean;
-  disabled: boolean;
+  disabled?: boolean;
   onChange: (on: boolean) => void;
 }) {
   return (

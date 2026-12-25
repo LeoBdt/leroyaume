@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { accessOf } from "../src/core/project-rules";
+import type { accessOf, Kind } from "../src/core/project-rules";
 import type { Project } from "../src/web/api";
 import { type Filters, NO_FILTER, type Sort, selectProjects } from "../src/web/project-list";
 
+const service = (kind: Kind = "site", subdomain: string | null = null) => ({ id: kind, name: kind, kind, subdomain });
 const project = (change: Partial<Project>): Project => ({
   id: "0000000000000001",
   name: "Projet",
   description: "",
-  kind: "site",
-  subdomain: null,
+  services: [service()],
   private: false,
   ownerId: "1",
   ownerName: "Tom",
@@ -21,9 +21,9 @@ const project = (change: Partial<Project>): Project => ({
 });
 
 const PROJECTS = [
-  project({ name: "Gazette", subdomain: "journal", updatedAt: 1, role: "gerant" }),
-  project({ name: "Héraut", kind: "bot", ownerName: "Maëlle", updatedAt: 3 }),
-  project({ name: "Écho", kind: "api", repository: "royaume/voix", updatedAt: 2 }),
+  project({ name: "Gazette", services: [service("site", "journal")], updatedAt: 1, role: "gerant" }),
+  project({ name: "Héraut", services: [service("bot"), service("api", "cor")], ownerName: "Maëlle", updatedAt: 3 }),
+  project({ name: "Écho", services: [service("api")], repository: "royaume/voix", updatedAt: 2 }),
   project({ name: "Ancien", updatedAt: 9, deletedAt: 5, role: "proprietaire" }),
 ];
 const names = (change: Partial<Filters> = {}, sort: Sort = "recent") =>
@@ -41,6 +41,7 @@ describe("liste des projets", () => {
   it("cherche dans le nom, l'adresse, le dépôt et le membre, sans accents ni majuscules", () => {
     expect(names({ query: " HERAUT " })).toEqual(["Héraut"]);
     expect(names({ query: "journal.leroyaume" })).toEqual(["Gazette"]);
+    expect(names({ query: "cor.leroyaume" })).toEqual(["Héraut"]);
     expect(names({ query: "voix" })).toEqual(["Écho"]);
     expect(names({ query: "maelle" })).toEqual(["Héraut"]);
     expect(names({ query: "undefined" })).toEqual([]);
@@ -48,6 +49,7 @@ describe("liste des projets", () => {
 
   it("filtre par type, équipe, état, hébergeur et corbeille", () => {
     expect(names({ kind: "bot" })).toEqual(["Héraut"]);
+    expect(names({ kind: "api" })).toEqual(["Héraut", "Écho"]);
     expect(names({ state: "mine" })).toEqual(["Gazette"]);
     expect(names({ state: "never" })).toHaveLength(3);
     expect(names({ state: "ok" })).toEqual([]);

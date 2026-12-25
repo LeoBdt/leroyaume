@@ -43,7 +43,7 @@ export interface MemberChange {
   permissions?: Partial<Record<Permission, boolean | null>>;
 }
 
-interface Row {
+export interface MemberRow {
   id: string;
   username: string;
   display_name: string;
@@ -57,10 +57,10 @@ interface Row {
   overrides: string | null;
 }
 
-const SELECT = `SELECT m.*, (SELECT json_group_object(p.permission, p.granted) FROM member_permissions p
+export const SELECT_MEMBER = `SELECT m.*, (SELECT json_group_object(p.permission, p.granted) FROM member_permissions p
   WHERE p.member_id = m.id) AS overrides FROM members m`;
 
-function toMember(row: Row, founders: readonly string[]): Member {
+export function toMember(row: MemberRow, founders: readonly string[]): Member {
   const stored = JSON.parse(row.overrides ?? "{}") as Record<string, number>;
   const overrides: Overrides = {};
   for (const [permission, granted] of Object.entries(stored)) {
@@ -85,12 +85,12 @@ function toMember(row: Row, founders: readonly string[]): Member {
 }
 
 export async function findMember(db: D1Database, founders: readonly string[], id: string): Promise<Member | null> {
-  const row = await db.prepare(`${SELECT} WHERE m.id = ?`).bind(id).first<Row>();
+  const row = await db.prepare(`${SELECT_MEMBER} WHERE m.id = ?`).bind(id).first<MemberRow>();
   return row ? toMember(row, founders) : null;
 }
 
 export async function listMembers(db: D1Database, founders: readonly string[]): Promise<Member[]> {
-  const { results } = await db.prepare(`${SELECT} ORDER BY m.display_name COLLATE NOCASE`).all<Row>();
+  const { results } = await db.prepare(`${SELECT_MEMBER} ORDER BY m.display_name COLLATE NOCASE`).all<MemberRow>();
   return results.map((row) => toMember(row, founders));
 }
 

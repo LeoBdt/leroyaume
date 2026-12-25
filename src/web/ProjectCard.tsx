@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Project } from "./api";
 import { deploymentOf, PROVIDERS, type Provider, STATUSES } from "./deployment";
-import { addressOf, formatAgo, KIND_LABELS } from "./labels";
+import { addressOf, formatAgo, KIND_LABELS, mainService } from "./labels";
 import { Link } from "./router";
 import { Avatar, Icon, Pill, ProjectIcon, Tag } from "./ui";
 
@@ -26,12 +26,16 @@ export const ProviderTag = ({ provider }: { provider: Provider | null }) => (
   </span>
 );
 
+/** Les types de services du projet, chacun une seule fois. */
+export const KindTags = ({ project }: { project: Pick<Project, "services"> }) =>
+  [...new Set(project.services.map(({ kind }) => kind))].map((kind) => <Tag key={kind}>{KIND_LABELS[kind].name}</Tag>);
+
 export function StatusPill({ project }: { project: Pick<Project, "id"> }) {
   const { status } = deploymentOf(project);
   return <Pill tone={status === "never" ? "off" : status}>{STATUSES[status].name}</Pill>;
 }
 
-type Shown = Pick<Project, "id" | "name" | "description" | "kind" | "subdomain" | "private" | "ownerName">;
+type Shown = Pick<Project, "id" | "name" | "description" | "services" | "private" | "ownerName">;
 
 /** Une fiche dans la grille. Sans date, elle sert d'aperçu pendant la création. */
 export function ProjectCard({
@@ -61,7 +65,7 @@ export function ProjectCard({
             )}
             {project.private && <PrivateMark />}
           </h2>
-          <span className="mono soft trunc">{addressOf(project) ?? "sans adresse publique"}</span>
+          <span className="mono soft trunc">{addressOf(mainService(project)) ?? "sans adresse publique"}</span>
         </div>
         {menu}
       </div>
@@ -69,7 +73,7 @@ export function ProjectCard({
       <div className="between wrap">
         <StatusPill project={project} />
         <span className="tags">
-          <Tag>{KIND_LABELS[project.kind].name}</Tag>
+          <KindTags project={project} />
           <ProviderTag provider={deploymentOf(project).provider} />
         </span>
       </div>

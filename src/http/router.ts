@@ -1,8 +1,10 @@
 import { type ActivityQuery, listActivity } from "../core/audit";
 import { disconnectGithub, readGithub } from "../core/github";
+import { inspectRepository } from "../core/github-app";
 import { readHealth } from "../core/health";
 import { listMembers, type Member, parseMemberChange, updateMember } from "../core/members";
 import type { Permission } from "../core/permissions";
+import { addService, removeService, updateService } from "../core/project-services";
 import {
   createProject,
   listProjects,
@@ -20,6 +22,7 @@ import {
   updateProject,
 } from "../core/projects";
 import { Refusal, type RefusalCode } from "../core/refusal";
+import { parseServiceChange, parseServiceInput } from "../core/services";
 import { closeSession, readSession, type Session } from "../core/sessions";
 import { finishLogin, founders, redirect, startLogin } from "./auth";
 import { clearCookie, readCookie, SESSION_COOKIE } from "./cookies";
@@ -41,7 +44,11 @@ const STATUS: Record<RefusalCode, number> = {
   limit_reached: 409,
   subdomain_taken: 409,
   subdomain_reserved: 409,
+  service_name_taken: 409,
+  service_limit: 409,
+  last_service: 409,
   repository_unavailable: 403,
+  github_unavailable: 502,
   conflict: 409,
   too_many: 429,
 };
@@ -140,6 +147,18 @@ async function handleProjects(request: Request, env: Env, route: string, member:
       return purgeProject(db, member, id, confirm).then(done);
     }
   }
+  if (rest === "/services" && method === "POST") {
+    return json({ project: await addService(db, member, id, parseServiceInput(await readJson(request))) }, 201);
+  }
+  const service = rest.match(/^\/services\/([0-9a-f]{16})$/)?.[1];
+  if (service && method === "PATCH") {
+    const change = parseServiceChange(await readJson(request));
+    return json({ project: await updateService(db, member, id, service, change) });
+  }
+  if (service && method === "DELETE") {
+    const { confirm } = ((await readJson(request)) ?? {}) as { confirm?: unknown };
+    return json({ project: await removeService(db, member, id, service, confirm) });
+  }
   const target = rest.match(/^\/team\/(\d{5,25})$/)?.[1];
   if (target && method === "PUT") {
     const role = parseTeamRole(await readJson(request));
@@ -153,6 +172,13 @@ async function handleProjects(request: Request, env: Env, route: string, member:
 async function handleGithub(request: Request, env: Env, route: string, member: Member): Promise<Response | null> {
   if (route === "GET /api/github") {
     return json({ ...(await readGithub(env.DB, member)), installUrl: env.GITHUB_INSTALL_URL });
+  }
+  const inspected = route.match(/^GET \/api\/github\/repositories\/([1-9]\d{0,14})$/)?.[1];
+  if (inspected) {
+    // Chaque lecture appelle GitHub plusieurs fois.
+    if (!(await env.CHANGE_LIMIT.limit({ key: `inspect:${member.id}` })).success) throw new Refusal("too_many");
+    const key = { clientId: env.GITHUB_CLIENT_ID, privateKey: env.GITHUB_PRIVATE_KEY };
+    return json({ detection: await inspectRepository(env.DB, key, member, Number(inspected)) });
   }
   if (route === "GET /api/github/callback") return finishGithub(request, env, member);
   if (route === "POST /api/github/connect") {

@@ -1,9 +1,107 @@
-import { useState } from "react";
-import { createProject, type Member, type Project } from "./api";
-import { ProjectCard } from "./ProjectCard";
-import { type Draft, EMPTY_DRAFT, ProjectForm, problemsOf, toInput } from "./ProjectForm";
+import { useEffect, useRef, useState } from "react";
+import { createProject, inspectRepository, type Member, type Project, type Repository } from "./api";
+import { DOMAIN } from "./labels";
+import {
+  type Draft,
+  emptyDraft,
+  keptServices,
+  ofRepository,
+  problemsOf,
+  servicesReady,
+  toInput,
+  withDetection,
+} from "./new-project/draft";
+import { KindStep, NameStep, RecapStep, RepositoryStep, ServicesStep } from "./new-project/Steps";
+import { useGithub } from "./Repository";
 import { Link, navigate } from "./router";
-import { PageHead, Switch } from "./ui";
+import { typeLine } from "./services/draft";
+import { AgentCard, CardHead, Icon, PageHead } from "./ui";
+
+const STEPS = ["Dépôt", "Type et hébergeur", "Nom et adresse", "Récapitulatif"];
+/** Avec plusieurs services, chacun choisit son adresse à la deuxième étape. */
+const STEPS_FOR_SEVERAL = ["Dépôt", "Services et hébergeur", "Nom", "Récapitulatif"];
+const LAST = STEPS.length - 1;
+
+function Stepper({ steps, step, onGo }: { steps: string[]; step: number; onGo: (step: number) => void }) {
+  return (
+    <ol className="stepper" aria-label="Étapes">
+      {steps.map((name, index) => (
+        <li key={name} className={index < step ? "done" : undefined} aria-current={index === step ? "step" : undefined}>
+          {index < step ? (
+            <button type="button" aria-label={`Revenir à : ${name}`} onClick={() => onGo(index)}>
+              <i>
+                <Icon name="check" />
+              </i>
+              <span className="step-name">{name}</span>
+            </button>
+          ) : (
+            <>
+              <i>{index + 1}</i>
+              <span className="step-name">{name}</span>
+            </>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** La même demande, à écrire à un agent. */
+function agentRequest({ repository, services }: Draft, named: boolean): string {
+  const [{ reachable, subdomain }] = services;
+  const address =
+    named && services.length === 1 && reachable && subdomain ? `, à l'adresse ${subdomain}.${DOMAIN}` : "";
+  return `Crée un projet dans le Royaume avec mon dépôt ${repository?.name ?? "toi/ton-depot"}${address}.`;
+}
+
+function Side({ draft, step, owner, quota }: { draft: Draft; step: number; owner: string; quota: string | null }) {
+  const { repository } = draft;
+  const kept = keptServices(draft);
+  const several = draft.services.length > 1;
+  const main = kept.find(({ reachable }) => reachable);
+  const named = several ? step > 0 : step > 1;
+  const address = !repository
+    ? "—"
+    : !main
+      ? "Aucune, pas nécessaire"
+      : named && main.subdomain
+        ? `${main.subdomain}.${DOMAIN}`
+        : "—";
+  return (
+    <div className="col">
+      <section className="card grow" aria-labelledby="side-title">
+        <CardHead id="side-title" title="Ton projet" />
+        <dl className="kv">
+          <dt>Dépôt</dt>
+          <dd className="mono">{repository?.name ?? "—"}</dd>
+          <dt>{several ? "Services" : "Type"}</dt>
+          <dd>
+            {!repository ? "—" : several ? kept.map(({ name }) => name).join(", ") || "—" : typeLine(draft.services[0])}
+          </dd>
+          <dt>Hébergeur</dt>
+          <dd>—</dd>
+          <dt>Nom</dt>
+          <dd>{(step > 1 && draft.name.trim()) || "—"}</dd>
+          <dt>Adresse</dt>
+          <dd className={address.includes(DOMAIN) ? "mono" : undefined}>{address}</dd>
+          <dt>Branche</dt>
+          <dd className="mono">{repository?.defaultBranch ?? "—"}</dd>
+          <dt>Responsable</dt>
+          <dd>{owner}</dd>
+          <dt>Déploiement</dt>
+          <dd>À chaque push</dd>
+          {quota && (
+            <>
+              <dt>Tes projets</dt>
+              <dd>{quota}</dd>
+            </>
+          )}
+        </dl>
+      </section>
+      <AgentCard>{agentRequest(draft, step > 1)}</AgentCard>
+    </div>
+  );
+}
 
 export function NewProject({
   projects,
@@ -14,27 +112,62 @@ export function NewProject({
   me: Member;
   onChanged: () => Promise<void>;
 }) {
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
-  const [touched, setTouched] = useState<ReadonlySet<keyof Draft>>(new Set());
-  const [isPrivate, setPrivate] = useState(false);
+  const source = useGithub();
+  const [step, setStep] = useState(0);
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const latest = useRef<number | null>(null);
 
+  const several = draft.services.length > 1;
   const problems = problemsOf(draft, projects);
   const owned = projects.filter((project) => project.ownerId === me.id).length;
   const full = !me.founder && owned >= me.projectLimit;
+  const blocked =
+    full ||
+    busy ||
+    (step === 0 && (!draft.repository || reading)) ||
+    (step === 1 && several && !servicesReady(draft, problems)) ||
+    (step === 2 && (Boolean(problems.name || problems.description) || !servicesReady(draft, problems)));
 
-  const change = (next: Partial<Draft>) => {
-    setDraft({ ...draft, ...next });
-    setTouched(new Set([...touched, ...(Object.keys(next) as (keyof Draft)[])]));
+  const go = (next: number) => {
+    setStep(next);
     setError(null);
   };
-  const submit = async () => {
-    setTouched(new Set(Object.keys(draft) as (keyof Draft)[]));
-    if (Object.keys(problems).length > 0) return;
-    setBusy(true);
+  // Le clavier et le lecteur d'écran suivent le changement d'étape.
+  const first = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: l'effet suit l'étape affichée.
+  useEffect(() => {
+    if (!first.current) {
+      body.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+    first.current = false;
+  }, [step]);
+
+  const pick = async (repository: Repository) => {
+    latest.current = repository.id;
+    setDraft(ofRepository(repository));
+    setReading(true);
+    setError(null);
     try {
-      const project = await createProject({ ...toInput(draft), private: isPrivate });
+      const detection = await inspectRepository(repository.id);
+      // Un autre dépôt a pu être choisi pendant la lecture.
+      if (latest.current !== repository.id) return;
+      setDraft((current) => withDetection(current, detection));
+    } catch (failure) {
+      if (latest.current !== repository.id) return;
+      setError(`${(failure as Error).message} Tu peux continuer et choisir le type toi-même.`);
+    }
+    setReading(false);
+  };
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const project = await createProject(toInput(draft));
       await onChanged();
       navigate(`/projets/${project.id}`, true);
     } catch (failure) {
@@ -43,58 +176,61 @@ export function NewProject({
     }
   };
 
+  const props = { draft, problems, reading, onChange: (next: Partial<Draft>) => setDraft({ ...draft, ...next }) };
   return (
     <>
-      <PageHead title="Nouveau projet" {...(!me.founder && { sub: `${owned} sur ${me.projectLimit} projets` })} />
+      <PageHead title="Nouveau projet" sub="Quatre étapes, moins d'une minute. Rien n'est créé avant la dernière." />
       {full && (
         <p className="banner">
           Tu as atteint ta limite de projets. Efface un projet de la corbeille, ou demande une place de plus à un
           Fullonce.
         </p>
       )}
+      <Stepper steps={several ? STEPS_FOR_SEVERAL : STEPS} step={step} onGo={go} />
       <div className="cols">
-        <section className="card" aria-labelledby="new-title">
-          <h2 id="new-title">Fiche</h2>
-          <ProjectForm
-            draft={draft}
-            problems={problems}
-            touched={touched}
-            disabled={busy || full}
-            onChange={change}
-            onSubmit={submit}
-          >
-            <Switch
-              label="Projet privé"
-              hint="Seuls ton équipe et les administrateurs du site le voient."
-              checked={isPrivate}
-              disabled={busy || full}
-              onChange={setPrivate}
-            />
-            <div className="form-foot">
-              <span className="status bad" role="alert">
-                {error}
-              </span>
-              <Link className="btn" href="/projets">
-                Annuler
-              </Link>
-              <button type="submit" className="btn pri" disabled={busy || full}>
-                Créer le projet
-              </button>
+        <section className="card wizard" aria-labelledby="step-title">
+          <div className="step-body" ref={body} tabIndex={-1}>
+            {step === 0 && <RepositoryStep {...props} projects={projects} source={source} onPick={pick} />}
+            {step === 1 && (several ? <ServicesStep {...props} /> : <KindStep {...props} />)}
+            {step === 2 && <NameStep {...props} />}
+            {step === LAST && <RecapStep {...props} owner={me.displayName} />}
+          </div>
+          {error && (
+            <p className="status bad below" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="between wizard-foot">
+            <Link className="btn ghost" href="/projets">
+              Annuler
+            </Link>
+            <div className="flex">
+              {step > 0 && (
+                <button type="button" className="btn" disabled={busy} onClick={() => go(step - 1)}>
+                  <Icon name="back" />
+                  Retour
+                </button>
+              )}
+              {step < LAST ? (
+                <button type="button" className="btn pri" disabled={blocked} onClick={() => go(step + 1)}>
+                  Continuer
+                  <Icon name="chevron" />
+                </button>
+              ) : (
+                <button type="button" className="btn gold" disabled={blocked} onClick={create}>
+                  <Icon name="plus" />
+                  Créer le projet
+                </button>
+              )}
             </div>
-          </ProjectForm>
+          </div>
         </section>
-        <section className="card preview" aria-labelledby="preview-title">
-          <h2 id="preview-title">Aperçu</h2>
-          <ProjectCard
-            project={{
-              ...draft,
-              id: "apercu",
-              name: draft.name.trim() || "Nom du projet",
-              private: isPrivate,
-              ownerName: me.displayName,
-            }}
-          />
-        </section>
+        <Side
+          draft={draft}
+          step={step}
+          owner={me.displayName}
+          quota={me.founder ? null : `${owned} sur ${me.projectLimit}`}
+        />
       </div>
     </>
   );

@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityPage } from "./ActivityPage";
-import { fetchMe, fetchMembers, fetchProjects, type Member, type MemberSummary, type Project } from "./api";
+import { ActivityPage, readActivity } from "./ActivityPage";
+import {
+  fetchGithub,
+  fetchMe,
+  fetchMembers,
+  fetchProjects,
+  KEYS,
+  type Member,
+  type MemberSummary,
+  type Project,
+} from "./api";
+import { arrive } from "./cache";
 import { Login } from "./Login";
 import { MemberPage } from "./MemberPage";
 import { Members } from "./Members";
@@ -24,10 +34,17 @@ export function App() {
 
   const load = useCallback(async () => {
     try {
+      // Tout part en même temps. Sans session, les deux listes sont refusées et leur réponse ne compte pas.
+      const lists = Promise.all([fetchMembers(), fetchProjects()]);
+      lists.catch(() => {});
       const me = await fetchMe();
       if (!me) return setState({ kind: "anonymous" });
-      const [members, projects] = await Promise.all([fetchMembers(), fetchProjects()]);
+      const [members, projects] = await lists;
       setState({ kind: "ready", me: me.member, members, projects });
+      // Lus d'avance : ces écrans s'ouvrent sans attendre.
+      const { permissions } = me.member;
+      if (permissions.includes("projects.create")) arrive(KEYS.github, fetchGithub).catch(() => {});
+      if (permissions.includes("activity.view")) readActivity("").catch(() => {});
     } catch (error) {
       setState({ kind: "failed", message: (error as Error).message });
     }

@@ -10,7 +10,7 @@ import {
   type Role,
 } from "../core/permissions";
 import { type Member, type MemberChange, type MemberSummary, type Project, updateMember } from "./api";
-import { addressOf, formatAgo, formatDate, KIND_LABELS, PERMISSION_LABELS, ROLE_LABELS } from "./labels";
+import { addressOf, formatAgo, formatDate, KIND_LABELS, mainService, PERMISSION_LABELS, ROLE_LABELS } from "./labels";
 import { GithubCard } from "./Repository";
 import { Link } from "./router";
 import { Avatar, Confirm, MemberTags, ProjectIcon, Switch } from "./ui";
@@ -262,7 +262,7 @@ export function MemberPage({ member, me, projects, onUpdated }: Props) {
                     <ProjectIcon id={project.id} name={project.name} />
                     <div className="t">
                       <Link href={`/projets/${project.id}`}>{project.name}</Link>
-                      <small>{addressOf(project) ?? KIND_LABELS[project.kind].name}</small>
+                      <small>{addressOf(mainService(project)) ?? KIND_LABELS[mainService(project).kind].name}</small>
                     </div>
                   </li>
                 ))}

@@ -25,6 +25,7 @@ Pour essayer les connexions Discord et GitHub en local, crée un fichier `.env` 
 | `DISCORD_CLIENT_SECRET` | Le secret de l'application Discord.                               |
 | `DISCORD_GUILD_ID`      | L'identifiant du serveur dont il faut être membre.                |
 | `GITHUB_CLIENT_SECRET`  | Le secret de l'application GitHub.                                |
+| `GITHUB_PRIVATE_KEY`    | La clé privée de l'application, au format PKCS#8, en base64.      |
 | `FOUNDER_IDS`           | Les identifiants Discord des fondateurs, séparés par une virgule. |
 
 En ligne, ces valeurs sont dans le coffre de secrets de Cloudflare.
@@ -68,6 +69,7 @@ Ce que couvrent les tests :
 | `test/rights.spec.ts`         | Rôles, réglage des droits, suspension, demandes simultanées, protection des modifications. |
 | `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.      |
 | `test/github.spec.ts`         | Liaison GitHub (simulé), dépôts autorisés, pannes, jeton révoqué et jamais gardé.          |
+| `test/detect.spec.ts`         | Type deviné d'après les fichiers, accès limité à un dépôt et rendu.                        |
 | `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site.                                                   |
 | `test/node/check-secrets.mjs` | Le détecteur reconnaît chaque type de secret, et bloque un vrai `git push`.                |
 | `test/node/deploy.mjs`        | La mise en ligne n'ouvre jamais une version cassée et remet la précédente en cas d'échec.  |
@@ -93,6 +95,9 @@ décrits dans [`AGENTS.md`](AGENTS.md) ; le code est dans `src/core/project-rule
 Un membre installe l'application GitHub du Royaume sur les dépôts de son choix, puis relie son compte. Le site lit
 la liste des dépôts où il peut écrire, puis révoque le jeton. Elle sert à choisir le dépôt d'un projet et se
 périme en 24 heures. L'application ne demande que la lecture du code. Le code est dans `src/core/github.ts`.
+
+À la création d'un projet, le site lit la liste des fichiers du dépôt choisi pour deviner son type (`src/core/detect.ts`). Il se
+sert de la clé de l'application, qui donne un accès temporaire à ce seul dépôt (`src/core/github-app.ts`).
 
 ## Intégration continue
 

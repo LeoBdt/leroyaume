@@ -46,6 +46,7 @@ export default defineConfig(({ mode }) => {
         DISCORD_CLIENT_SECRET: bindings.secret(),
         DISCORD_GUILD_ID: bindings.secret(),
         GITHUB_CLIENT_SECRET: bindings.secret(),
+        GITHUB_PRIVATE_KEY: bindings.secret(), // format PKCS#8, en base64
         FOUNDER_IDS: bindings.secret(), // identifiants Discord séparés par des virgules
       },
     },

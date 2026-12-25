@@ -143,6 +143,17 @@ describe("retour de GitHub", () => {
     expect(await names(who)).toEqual(["leo/atelier"]);
   });
 
+  it("signale une application autorisée sur tous les dépôts", async () => {
+    const who = await signIn();
+    fakeGithub({ installations: [{ id: 7, repository_selection: "selected" }] });
+    await connect(who);
+    expect(await read(who)).toMatchObject({ account: { allRepositories: false } });
+    vi.restoreAllMocks();
+    fakeGithub({ installations: [{ id: 7, repository_selection: "all" }] });
+    await connect(who);
+    expect(await read(who)).toMatchObject({ account: { allRepositories: true } });
+  });
+
   it("lit toutes les pages, et dit quand la liste est coupée", async () => {
     const many = Array.from({ length: 2001 }, (_, index) => repository(index + 1, `leo/depot-${index}`));
     const [who, collector] = [await signIn(), await signIn()];
@@ -193,7 +204,7 @@ describe("dépôt d'un projet", () => {
     call("/api/projects", {
       method: "POST",
       headers: who.headers,
-      body: JSON.stringify({ name: "Forge", kind: "site", repository }),
+      body: JSON.stringify({ name: "Forge", services: [{ name: "site", kind: "site" }], repository }),
     });
   const idOf = async (response: Response) => ((await response.json()) as { project: { id: string } }).project.id;
   const change = (who: Person, id: string, repository: string | null) =>

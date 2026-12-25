@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
@@ -14,6 +15,10 @@ export default defineConfig(async () => {
             DISCORD_CLIENT_SECRET: "secret-de-test",
             DISCORD_GUILD_ID: "900000000000000000",
             GITHUB_CLIENT_SECRET: "secret-github-de-test",
+            // Une clé neuve à chaque lancement : aucune n'est écrite dans le dépôt.
+            GITHUB_PRIVATE_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 })
+              .privateKey.export({ type: "pkcs8", format: "der" })
+              .toString("base64"),
             FOUNDER_IDS: "100000000000000001,100000000000000002",
           },
         },

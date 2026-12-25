@@ -38,9 +38,15 @@ export function selectProjects(projects: Project[], filters: Filters, sort: Sort
       (project) =>
         matchesState(project, filters.state) &&
         (filters.provider === "all" || deploymentOf(project).provider === filters.provider) &&
-        (filters.kind === "all" || project.kind === filters.kind) &&
+        (filters.kind === "all" || project.services.some(({ kind }) => kind === filters.kind)) &&
         normalize(
-          [project.name, project.description, addressOf(project), project.ownerName, project.repository].join(" "),
+          [
+            project.name,
+            project.description,
+            ...project.services.map(addressOf),
+            project.ownerName,
+            project.repository,
+          ].join(" "),
         ).includes(wanted),
     )
     .sort(COMPARE[sort]);

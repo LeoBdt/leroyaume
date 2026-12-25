@@ -1,24 +1,35 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, fetchProject, type Member, type MemberSummary, type Project, type ProjectDetails } from "./api";
+import {
+  ApiError,
+  fetchProject,
+  KEYS,
+  type Member,
+  type MemberSummary,
+  type Project,
+  type ProjectDetails,
+} from "./api";
+import { arrive, lastKnown, refresh } from "./cache";
 import { deploymentOf } from "./deployment";
-import { addressOf, formatDate, KIND_LABELS } from "./labels";
-import { PrivateTag, ProviderTag, StatusPill } from "./ProjectCard";
+import { addressOf, formatDate, mainService } from "./labels";
+import { KindTags, PrivateTag, ProviderTag, StatusPill } from "./ProjectCard";
 import { ProjectMenu } from "./ProjectMenu";
 import type { Context } from "./project/context";
 import { Domains } from "./project/Domains";
 import { DeployButton, Deployments, Logs, Variables } from "./project/Hosting";
 import { Overview } from "./project/Overview";
+import { Services } from "./project/Services";
 import { Settings } from "./project/Settings";
 import { Team } from "./project/Team";
 import { Link } from "./router";
-import { Avatar, CardHead, CopyButton, Icon, Notice, ProjectIcon, Tabs, Tag } from "./ui";
+import { Avatar, CardHead, CopyButton, Icon, Notice, ProjectIcon, Select, Skeleton, Tabs } from "./ui";
 
 export const PROJECT_TABS = {
   "": { label: "Aperçu", View: Overview },
+  services: { label: "Services", View: Services },
   deploiements: { label: "Déploiements", View: Deployments, count: 0 },
-  journaux: { label: "Journaux", View: Logs },
-  variables: { label: "Variables", View: Variables, count: 0 },
-  domaines: { label: "Domaines", View: Domains },
+  journaux: { label: "Journaux", View: Logs, byService: true },
+  variables: { label: "Variables", View: Variables, count: 0, byService: true },
+  domaines: { label: "Domaines", View: Domains, byService: true },
   equipe: { label: "Équipe", View: Team },
   reglages: { label: "Réglages", View: Settings },
 } as const;
@@ -28,7 +39,8 @@ export const isProjectTab = (value: string): value is ProjectTab => Object.hasOw
 const TOAST_MS = 4000;
 
 function Header({ project }: { project: Project }) {
-  const address = addressOf(project);
+  const { kind, ...main } = mainService(project);
+  const address = addressOf(main);
   return (
     <header className="head">
       <ProjectIcon id={project.id} name={project.name} large />
@@ -36,7 +48,7 @@ function Header({ project }: { project: Project }) {
         <div className="flex wrap">
           <h1>{project.name}</h1>
           <StatusPill project={project} />
-          <Tag>{KIND_LABELS[project.kind].name}</Tag>
+          <KindTags project={project} />
           <ProviderTag provider={deploymentOf(project).provider} />
           {project.private && <PrivateTag />}
         </div>
@@ -48,14 +60,14 @@ function Header({ project }: { project: Project }) {
       </div>
       {project.deletedAt === null && (
         <div className="acts flex">
-          {project.kind === "site" && address && (
+          {kind === "site" && address && (
             <button type="button" className="btn" disabled>
               <Icon name="ext" />
               Voir le site
             </button>
           )}
-          {project.kind === "api" && address && <CopyButton text={`https://${address}`} label="Copier l'adresse" />}
-          {project.access.details && <DeployButton />}
+          {kind === "api" && address && <CopyButton text={`https://${address}`} label="Copier l'adresse" />}
+          {project.access.details && <DeployButton all={project.services.length > 1} />}
           <ProjectMenu project={project} />
         </div>
       )}
@@ -69,9 +81,17 @@ const PublicSheet = ({ project }: { project: Project }) => (
     <CardHead id="public-title" title="Fiche" />
     <dl className="kv">
       <dt>Type</dt>
-      <dd>{KIND_LABELS[project.kind].name}</dd>
+      <dd className="flex">
+        <KindTags project={project} />
+      </dd>
       <dt>Adresse</dt>
-      <dd className="mono">{addressOf(project) ?? "—"}</dd>
+      <dd className="mono">
+        {project.services.some(({ subdomain }) => subdomain)
+          ? project.services
+              .filter(({ subdomain }) => subdomain)
+              .map((service) => <div key={service.id}>{addressOf(service)}</div>)
+          : "—"}
+      </dd>
       <dt>Responsable</dt>
       <dd>
         <Link className="flex" href={`/membres/${project.ownerId}`}>
@@ -93,16 +113,17 @@ export function ProjectPage(props: {
   projects: Project[];
   onChanged: () => Promise<void>;
 }) {
-  const { id, tab, onChanged } = props;
-  const [details, setDetails] = useState<ProjectDetails | null>(null);
+  const { id, tab, projects, onChanged } = props;
+  const [details, setDetails] = useState(() => lastKnown<ProjectDetails>(KEYS.project(id)));
+  const [chosen, setChosen] = useState<string | null>(null);
   const [failure, setFailure] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ bad: boolean; text: string } | null>(null);
 
-  const load = useCallback(() => fetchProject(id).then(setDetails), [id]);
+  const load = useCallback(() => refresh(KEYS.project(id), () => fetchProject(id)).then(setDetails), [id]);
   useEffect(() => {
-    load().catch(setFailure);
-  }, [load]);
+    arrive(KEYS.project(id), () => fetchProject(id)).then(setDetails, setFailure);
+  }, [id]);
   // Une réussite s'efface seule. Une erreur reste jusqu'à ce qu'on la ferme.
   useEffect(() => {
     if (!toast || toast.bad) return;
@@ -146,12 +167,15 @@ export function ProjectPage(props: {
       </Notice>
     );
   }
-  if (!details) return <div aria-busy="true" />;
+  // La liste contient déjà la fiche : seules l'équipe et l'activité restent à lire.
+  const project = details?.project ?? projects.find((candidate) => candidate.id === id);
+  if (!project) return <div aria-busy="true" />;
 
-  const { project } = details;
   const { settings } = project;
   const base = `/projets/${project.id}`;
-  const { View } = PROJECT_TABS[tab];
+  const { View, ...shown } = PROJECT_TABS[tab];
+  const several = project.services.length > 1;
+  const service = project.services.find(({ id: known }) => known === chosen) ?? mainService(project);
 
   return (
     <>
@@ -178,14 +202,43 @@ export function ProjectPage(props: {
           )}
           <Tabs
             label="Sections du projet"
-            items={Object.entries(PROJECT_TABS).map(([key, entry]) => ({
-              href: key ? `${base}/${key}` : base,
-              label: entry.label,
-              active: key === tab,
-              ...("count" in entry && { count: entry.count }),
-            }))}
+            items={Object.entries(PROJECT_TABS)
+              // Un projet d'un seul service se règle sans cet onglet.
+              .filter(([key]) => key !== "services" || several || tab === "services")
+              .map(([key, entry]) => ({
+                href: key ? `${base}/${key}` : base,
+                label: entry.label,
+                active: key === tab,
+                ...("count" in entry && { count: entry.count }),
+                ...(key === "services" && { count: project.services.length }),
+              }))}
           />
-          <View {...props} details={details} settings={settings} busy={busy} act={act} />
+          {several && "byService" in shown && (
+            <div className="filters">
+              <Select
+                label="Service affiché"
+                value={service.id}
+                options={project.services.map(({ id: known, name }) => [known, name] as const)}
+                onChange={setChosen}
+              />
+            </div>
+          )}
+          {!details && tab === "equipe" ? (
+            <section className="card" aria-busy="true" aria-label="Équipe">
+              <Skeleton rows={3} />
+            </section>
+          ) : (
+            <View
+              key={"byService" in shown ? service.id : tab}
+              {...props}
+              details={details ?? { project, team: [], activity: [] }}
+              settings={settings}
+              service={service}
+              onService={setChosen}
+              busy={busy}
+              act={act}
+            />
+          )}
         </>
       )}
       <div aria-live="polite">

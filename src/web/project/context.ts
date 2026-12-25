@@ -1,11 +1,14 @@
 import type { ProjectSettings } from "../../core/projects";
-import type { Member, MemberSummary, Project, ProjectDetails } from "../api";
+import type { Member, MemberSummary, Project, ProjectDetails, Service } from "../api";
 
 /** Ce que reçoit chaque onglet d'un projet. */
 export interface Context {
   details: ProjectDetails;
   /** Les réglages, que seule l'équipe reçoit. */
   settings: ProjectSettings;
+  /** Le service affiché dans les onglets qui n'en montrent qu'un. */
+  service: Service;
+  onService: (id: string) => void;
   me: Member;
   members: MemberSummary[];
   projects: Project[];

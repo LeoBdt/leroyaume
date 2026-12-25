@@ -16,6 +16,7 @@ type Person = Awaited<ReturnType<typeof signIn>>;
 
 const DAY = 24 * 60 * 60 * 1000;
 const GHOST = "aaaaaaaaaaaaaaaa";
+const SITE = { name: "site", kind: "site" };
 const REFUSED = { forbidden: 403, hidden: 404 };
 
 const send = (who: Person, method: string, path: string, body?: unknown) =>
@@ -25,7 +26,7 @@ const send = (who: Person, method: string, path: string, body?: unknown) =>
     ...(body !== undefined && { body: JSON.stringify(body) }),
   });
 const create = async (who: Person, fields: Record<string, unknown> = {}) => {
-  const response = await send(who, "POST", "", { name: "Gazette", kind: "site", ...fields });
+  const response = await send(who, "POST", "", { name: "Gazette", services: [SITE], ...fields });
   expect(response.status).toBe(201);
   return ((await response.json()) as { project: Project }).project;
 };
@@ -34,6 +35,7 @@ const list = async (who: Person) =>
 const read = async (who: Person, id: string) => (await (await who.get(`/api/projects/${id}`)).json()) as ProjectDetails;
 const join = async (owner: Person, id: string, who: Person, role: TeamRole) =>
   expect((await send(owner, "PUT", `/${id}/team/${who.id}`, { role })).status).toBe(200);
+const serviceOf = ({ id, services }: Project, index = 0) => `/${id}/services/${services[index]?.id}`;
 const age = (id: string, days: number) =>
   env.DB.prepare("UPDATE projects SET deleted_at = ? WHERE id = ?")
     .bind(Date.now() - days * DAY, id)
@@ -46,14 +48,15 @@ describe("création", () => {
     const project = await create(owner, {
       name: "  Forge ",
       description: "Des gabarits",
-      kind: "api",
       repository: "https://github.com/leo/forge.git",
-      subdomain: "forge",
+      services: [{ name: "api", kind: "api", subdomain: "forge", folder: "./apps/api/" }],
     });
     expect(project).toMatchObject({
       name: "Forge",
       repository: "leo/forge",
-      subdomain: "forge",
+      services: [
+        { name: "api", kind: "api", subdomain: "forge", folder: "apps/api", alwaysOn: true, buildCommand: null },
+      ],
       private: false,
       ownerId: owner.id,
       role: "proprietaire",
@@ -61,6 +64,7 @@ describe("création", () => {
     const seen = (await list(other)).find((entry) => entry.id === project.id);
     expect(seen).toMatchObject({ name: "Forge", role: null });
     expect(seen).not.toHaveProperty("repository");
+    expect(seen?.services).toEqual([{ id: project.services[0]?.id, name: "api", kind: "api", subdomain: "forge" }]);
     const details = await read(other, project.id);
     expect(details).toMatchObject({ team: [], activity: [] });
     expect(details.project).not.toHaveProperty("repository");
@@ -72,20 +76,38 @@ describe("création", () => {
       [{ name: "A" }, "invalid"],
       [{ name: "a\u202Eb" }, "invalid"],
       [{ name: "a".repeat(41) }, "invalid"],
-      [{ kind: "jeu" }, "invalid"],
+      [{ kind: "site" }, "invalid"],
+      [{ services: [] }, "invalid"],
+      [{ services: "site" }, "invalid"],
+      [{ services: Array(11).fill(SITE) }, "service_limit"],
       [{ repository: "https://ailleurs.example/leo/forge" }, "invalid"],
       [{ repository: "leo/.." }, "invalid"],
-      [{ subdomain: "Forge" }, "invalid"],
-      [{ subdomain: "a.b" }, "invalid"],
-      [{ subdomain: "-abc" }, "invalid"],
-      [{ subdomain: "xn--caf-dma" }, "invalid"],
       [{ ownerId: "1" }, "invalid"],
+      ...[
+        { kind: "jeu" },
+        { name: "" },
+        { name: "a\u202Eb" },
+        { subdomain: "Forge" },
+        { subdomain: "a.b" },
+        { subdomain: "-abc" },
+        { subdomain: "xn--caf-dma" },
+        { folder: "../secret" },
+        { folder: "/etc" },
+        { folder: "a//b" },
+        { folder: "-rf" },
+        { folder: "a;ls" },
+        { buildCommand: "" },
+        { buildCommand: "a\nb" },
+        { buildCommand: "x".repeat(201) },
+        { alwaysOn: "oui" },
+        { projectId: "1" },
+      ].map((wrong): [Record<string, unknown>, string] => [{ services: [{ ...SITE, ...wrong }] }, "invalid"]),
     ];
     for (const [fields, code] of cases) {
-      expect(() => parseProjectInput({ name: "Gazette", kind: "site", ...fields })).toThrow(code);
+      expect(() => parseProjectInput({ name: "Gazette", services: [SITE], ...fields })).toThrow(code);
     }
     for (const subdomain of ["www", "admin", "mail", "mcp", "api-interne", "preprod"]) {
-      const response = await send(owner, "POST", "", { name: "Gazette", kind: "site", subdomain });
+      const response = await send(owner, "POST", "", { name: "Gazette", services: [{ ...SITE, subdomain }] });
       expect(await errorOf(response)).toBe("subdomain_reserved");
     }
     expect((await list(owner)).filter((project) => project.ownerId === owner.id)).toEqual([]);
@@ -93,11 +115,11 @@ describe("création", () => {
 
   it("une adresse n'appartient qu'à un projet, même demandée deux fois en même temps", async () => {
     const [first, second] = [await signIn(), await signIn()];
-    const input = { name: "Carte", kind: "site", subdomain: "carte" };
+    const input = { name: "Carte", services: [{ ...SITE, subdomain: "carte" }] };
     const answers = await Promise.all([send(first, "POST", "", input), send(second, "POST", "", input)]);
     expect(answers.map((answer) => answer.status).toSorted()).toEqual([201, 409]);
     const mine = await create(first, { name: "Autre" });
-    const taken = await send(first, "PATCH", `/${mine.id}`, { subdomain: "carte" });
+    const taken = await send(first, "PATCH", serviceOf(mine), { subdomain: "carte" });
     expect(await errorOf(taken)).toBe("subdomain_taken");
   });
 
@@ -106,12 +128,12 @@ describe("création", () => {
     await env.DB.prepare("UPDATE members SET project_limit = 2 WHERE id = ?").bind(owner.id).run();
     const actor = await findMember(env.DB, FOUNDERS, owner.id);
     if (!actor) throw new Error("membre absent");
-    const input = parseProjectInput({ name: "Gazette", kind: "site" });
+    const input = parseProjectInput({ name: "Gazette", services: [SITE] });
     const results = await Promise.allSettled(Array.from({ length: 5 }, () => createProject(env.DB, actor, input)));
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(2);
     const project = (await list(owner)).find((entry) => entry.ownerId === owner.id);
     await send(owner, "DELETE", `/${project?.id}`);
-    expect(await errorOf(await send(owner, "POST", "", { name: "Encore", kind: "bot" }))).toBe("limit_reached");
+    expect(await errorOf(await send(owner, "POST", "", { name: "Encore", services: [SITE] }))).toBe("limit_reached");
     await age(project?.id ?? "", 8);
     await create(owner, { name: "Encore" });
   });
@@ -119,7 +141,7 @@ describe("création", () => {
   it("demande le droit de créer, et un fondateur n'a pas de limite", async () => {
     const someone = await signIn();
     await env.DB.prepare("INSERT INTO member_permissions VALUES (?, 'projects.create', 0)").bind(someone.id).run();
-    expect((await send(someone, "POST", "", { name: "Gazette", kind: "site" })).status).toBe(403);
+    expect((await send(someone, "POST", "", { name: "Gazette", services: [SITE] })).status).toBe(403);
     const founder = await signIn("utilisateur", FOUNDERS[0]);
     await env.DB.prepare("UPDATE members SET project_limit = 0 WHERE id = ?").bind(founder.id).run();
     await create(founder);
@@ -128,12 +150,26 @@ describe("création", () => {
 
 describe("ce que permet chaque rôle", () => {
   // Pour chaque action, les rôles qui y ont droit. Tous les autres sont refusés.
-  const ACTIONS: [string, (id: string, guest: Person) => [string, string, unknown?], string[]][] = [
+  const ACTIONS: [string, (id: string, guest: Person, service: string) => [string, string, unknown?], string[]][] = [
     ["modifier la fiche", (id) => ["PATCH", `/${id}`, { description: "x" }], ["contributeur", "gerant", "admonce"]],
-    ["changer l'adresse", (id) => ["PATCH", `/${id}`, { subdomain: null }], ["gerant", "admonce"]],
+    [
+      "renommer un service",
+      (id, _guest, service) => ["PATCH", `/${id}/services/${service}`, { name: "x" }],
+      ["contributeur", "gerant", "admonce"],
+    ],
+    [
+      "changer l'adresse",
+      (id, _guest, service) => ["PATCH", `/${id}/services/${service}`, { subdomain: null }],
+      ["gerant", "admonce"],
+    ],
+    [
+      "ajouter un service",
+      (id) => ["POST", `/${id}/services`, { name: crypto.randomUUID().slice(0, 20), kind: "bot" }],
+      ["gerant", "admonce"],
+    ],
     [
       "changer un réglage de déploiement",
-      (id) => ["PATCH", `/${id}`, { buildCommand: "pnpm build" }],
+      (id, _guest, service) => ["PATCH", `/${id}/services/${service}`, { buildCommand: "pnpm build" }],
       ["gerant", "admonce"],
     ],
     ["gérer l'équipe", (id, guest) => ["PUT", `/${id}/team/${guest.id}`, { role: "lecteur" }], ["gerant", "admonce"]],
@@ -146,14 +182,16 @@ describe("ce que permet chaque rôle", () => {
       const [owner, guest] = [await signIn(), await signIn()];
       const team = { lecteur: await signIn(), contributeur: await signIn(), gerant: await signIn() };
       const people = { personne: await signIn(), ...team, admonce: await signIn("admonce") };
-      const { id } = await create(owner);
+      const { id, services } = await create(owner);
+      const service = services[0]?.id ?? "";
       await join(owner, id, guest, "lecteur");
       for (const role of ["lecteur", "contributeur", "gerant"] as const) await join(owner, id, team[role], role);
       for (const [role, person] of Object.entries(people)) {
-        const response = await send(person, ...request(id, guest));
-        expect(response.status, role).toBe(allowed.includes(role) ? 200 : REFUSED.forbidden);
+        const response = await send(person, ...request(id, guest, service));
+        if (allowed.includes(role)) expect(response.ok, role).toBe(true);
+        else expect(response.status, role).toBe(REFUSED.forbidden);
       }
-      expect((await send(owner, ...request(id, guest))).status).toBe(200);
+      expect((await send(owner, ...request(id, guest, service))).ok).toBe(true);
     });
   }
 
@@ -180,53 +218,142 @@ describe("réglages de déploiement", () => {
     const site = await create(owner);
     expect(site.settings).toEqual({
       branch: "main",
-      buildCommand: null,
-      alwaysOn: false,
       autoDeploy: true,
       previews: true,
       announce: true,
     });
-    expect((await create(owner, { kind: "bot" })).settings?.alwaysOn).toBe(true);
-    await send(owner, "PATCH", `/${site.id}`, { kind: "api" });
-    expect((await read(owner, site.id)).project.settings?.alwaysOn).toBe(true);
-    await send(owner, "PATCH", `/${site.id}`, { kind: "bot", alwaysOn: false });
-    expect((await read(owner, site.id)).project.settings?.alwaysOn).toBe(false);
+    const alwaysOn = async () => (await read(owner, site.id)).project.services[0]?.alwaysOn;
+    expect(await alwaysOn()).toBe(false);
+    await send(owner, "PATCH", serviceOf(site), { kind: "api" });
+    expect(await alwaysOn()).toBe(true);
+    await send(owner, "PATCH", serviceOf(site), { kind: "bot", alwaysOn: false });
+    expect(await alwaysOn()).toBe(false);
   });
 
   it("s'enregistrent, et ne se montrent qu'à l'équipe", async () => {
     const [owner, other] = [await signIn(), await signIn()];
     const { id } = await create(owner);
-    const change = { branch: "release/v1.2", buildCommand: "pnpm build", autoDeploy: false, previews: false };
+    const change = { branch: "release/v1.2", autoDeploy: false, previews: false };
     expect((await send(owner, "PATCH", `/${id}`, change)).status).toBe(200);
     expect((await read(owner, id)).project.settings).toMatchObject(change);
     expect((await read(other, id)).project).not.toHaveProperty("settings");
     expect((await list(other)).find((project) => project.id === id)).not.toHaveProperty("settings");
-    await send(owner, "PATCH", `/${id}`, { buildCommand: null });
-    expect((await read(owner, id)).project.settings?.buildCommand).toBeNull();
   });
 
-  it("refusent une branche ou une commande douteuse", async () => {
+  it("refusent une branche douteuse", async () => {
     const owner = await signIn();
     const { id } = await create(owner);
     const branches = ["", "-force", "../secret", "a..b", "a//b", "a/", "a.lock", "a b", "a;ls", "x".repeat(101), 3];
     for (const branch of branches) {
       expect((await send(owner, "PATCH", `/${id}`, { branch })).status, String(branch)).toBe(400);
     }
-    for (const buildCommand of ["", "a\nb", "x".repeat(201), 3]) {
-      expect((await send(owner, "PATCH", `/${id}`, { buildCommand })).status, String(buildCommand)).toBe(400);
-    }
     expect((await send(owner, "PATCH", `/${id}`, { autoDeploy: "oui" })).status).toBe(400);
+  });
+});
+
+describe("services", () => {
+  const BOT = { name: "bot", kind: "bot" };
+
+  it("se créent avec le projet, dans l'ordre, chacun avec son adresse", async () => {
+    const owner = await signIn();
+    const services = [{ ...SITE, subdomain: "duo" }, BOT, { name: "écran", kind: "site", subdomain: "duo-ecran" }];
+    const project = await create(owner, { services });
+    expect(project.services.map(({ name, subdomain }) => [name, subdomain])).toEqual([
+      ["site", "duo"],
+      ["bot", null],
+      ["écran", "duo-ecran"],
+    ]);
+  });
+
+  it("deux noms ou deux adresses identiques annulent toute la création", async () => {
+    const owner = await signIn();
+    const twice = async (second: object) =>
+      errorOf(await send(owner, "POST", "", { name: "Duo", services: [{ ...SITE, subdomain: "jumeau" }, second] }));
+    expect(await twice({ ...BOT, name: "SITE" })).toBe("service_name_taken");
+    expect(await twice({ ...BOT, subdomain: "jumeau" })).toBe("subdomain_taken");
+    expect((await list(owner)).filter((project) => project.ownerId === owner.id)).toEqual([]);
+    await create(owner, { services: [{ ...SITE, subdomain: "jumeau" }] });
+  });
+
+  it("s'ajoutent, se règlent et se retirent sans toucher aux autres", async () => {
+    const owner = await signIn();
+    const project = await create(owner);
+    expect((await send(owner, "POST", `/${project.id}/services`, { ...BOT, subdomain: "crieur" })).status).toBe(201);
+    const { project: grown } = await read(owner, project.id);
+    expect(grown.services.map(({ name }) => name)).toEqual(["site", "bot"]);
+    const change = { folder: "apps/bot", buildCommand: "docker/bot.Dockerfile", subdomain: null };
+    expect((await send(owner, "PATCH", serviceOf(grown, 1), change)).status).toBe(200);
+    const after = (await read(owner, project.id)).project;
+    expect(after.services[1]).toMatchObject({ ...BOT, ...change, alwaysOn: true });
+    expect(after.services[0]).toEqual(project.services[0]);
+    // L'adresse libérée est tout de suite disponible.
+    expect((await send(owner, "PATCH", serviceOf(grown), { subdomain: "crieur" })).status).toBe(200);
+
+    expect((await send(owner, "DELETE", serviceOf(grown), {})).status).toBe(400);
+    expect((await send(owner, "DELETE", serviceOf(grown), { confirm: "site" })).status).toBe(200);
+    expect(await errorOf(await send(owner, "DELETE", serviceOf(grown, 1), { confirm: "bot" }))).toBe("last_service");
+    const { results } = await env.DB.prepare("SELECT action FROM audit_log WHERE project_id = ? AND outcome = 'ok'")
+      .bind(project.id)
+      .all<{ action: string }>();
+    expect(results.map(({ action }) => action.replace("project.", ""))).toEqual([
+      "create",
+      "service.add",
+      "service.update",
+      "service.update",
+      "service.remove",
+    ]);
+  });
+
+  it("un service d'un autre projet reste hors d'atteinte", async () => {
+    const [owner, other] = [await signIn(), await signIn()];
+    const [mine, theirs] = [await create(owner), await create(other)];
+    const path = `/${mine.id}/services/${theirs.services[0]?.id}`;
+    expect((await send(owner, "PATCH", path, { name: "Pris" })).status).toBe(404);
+    await send(owner, "POST", `/${mine.id}/services`, BOT);
+    expect((await send(owner, "DELETE", path, { confirm: "site" })).status).toBe(404);
+    expect((await read(other, theirs.id)).project.services[0]?.name).toBe("site");
+  });
+
+  it("dix au plus, même demandés en même temps", async () => {
+    const owner = await signIn();
+    const names = Array.from({ length: 9 }, (_, index) => ({ ...BOT, name: `bot-${index}` }));
+    const { id } = await create(owner, { services: names });
+    const add = (name: string) => send(owner, "POST", `/${id}/services`, { ...BOT, name });
+    const answers = await Promise.all(["a", "b", "c"].map(add));
+    expect(answers.filter(({ status }) => status === 201)).toHaveLength(1);
+    expect(await errorOf(await add("d"))).toBe("service_limit");
+  });
+
+  it("suivent ce qu'écrit encore la version précédente du site", async () => {
+    const owner = await signIn();
+    await env.DB.prepare(
+      `INSERT INTO projects (id, name, description, kind, subdomain, owner_id, revision, created_at, updated_at, always_on)
+       VALUES ('00000000000000ab', 'Ancien', '', 'api', 'ancien', ?, 'r', 1, 1, 1)`,
+    )
+      .bind(owner.id)
+      .run();
+    const only = async () => (await list(owner)).find(({ id }) => id === "00000000000000ab")?.services;
+    expect(await only()).toMatchObject([{ name: "api", kind: "api", subdomain: "ancien", alwaysOn: true }]);
+    await env.DB.prepare(
+      "UPDATE projects SET subdomain = 'nouveau', revision = 's' WHERE id = '00000000000000ab'",
+    ).run();
+    expect(await only()).toMatchObject([{ kind: "api", subdomain: "nouveau" }]);
+    const taken = await send(owner, "POST", "", { name: "Pris", services: [{ ...SITE, subdomain: "nouveau" }] });
+    expect(await errorOf(taken)).toBe("subdomain_taken");
   });
 });
 
 describe("projet privé", () => {
   it("n'existe pas pour les autres, quoi qu'ils essaient", async () => {
     const [owner, other, reader, admin] = [await signIn(), await signIn(), await signIn(), await signIn("admonce")];
-    const { id } = await create(owner, { name: "Complot", private: true });
+    const { id, services } = await create(owner, { name: "Complot", private: true });
     await join(owner, id, reader, "lecteur");
     const attempts: [string, string, unknown?][] = [
       ["PATCH", "", { name: "Pris" }],
       ["DELETE", ""],
+      ["POST", "/services", { name: "bot", kind: "bot" }],
+      ["PATCH", `/services/${services[0]?.id}`, { name: "Pris" }],
+      ["DELETE", `/services/${services[0]?.id}`, { confirm: "site" }],
       ["PUT", `/team/${other.id}`, { role: "gerant" }],
       ["DELETE", `/team/${other.id}`],
       ["POST", "/transfer", { owner: other.id }],
@@ -303,16 +430,20 @@ describe("équipe", () => {
 describe("corbeille", () => {
   it("garde le projet et son adresse 7 jours, pour son propriétaire seulement", async () => {
     const [owner, reader] = [await signIn(), await signIn()];
-    const { id } = await create(owner, { subdomain: "wiki" });
+    const { id } = await create(owner, { services: [{ ...SITE, subdomain: "wiki" }] });
     await join(owner, id, reader, "gerant");
     await send(owner, "DELETE", `/${id}`);
     expect((await reader.get(`/api/projects/${id}`)).status).toBe(404);
     expect((await send(owner, "PATCH", `/${id}`, { name: "Non" })).status).toBe(403);
-    const claim = () => send(reader, "POST", "", { name: "Wiki", kind: "site", subdomain: "wiki" });
+    const claim = () => send(reader, "POST", "", { name: "Wiki", services: [{ ...SITE, subdomain: "wiki" }] });
     await age(id, 6);
     expect(await errorOf(await claim())).toBe("subdomain_taken");
     expect((await send(owner, "POST", `/${id}/restore`)).status).toBe(200);
-    expect((await read(reader, id)).project).toMatchObject({ deletedAt: null, role: "gerant", subdomain: "wiki" });
+    expect((await read(reader, id)).project).toMatchObject({
+      deletedAt: null,
+      role: "gerant",
+      services: [{ subdomain: "wiki" }],
+    });
 
     await send(owner, "DELETE", `/${id}`);
     await age(id, 7.1);
@@ -331,6 +462,7 @@ describe("corbeille", () => {
     expect((await purge("Gazette")).status).toBe(200);
     expect(await env.DB.prepare("SELECT 1 FROM projects WHERE id = ?").bind(id).first()).toBeNull();
     expect(await env.DB.prepare("SELECT 1 FROM project_members WHERE project_id = ?").bind(id).first()).toBeNull();
+    expect(await env.DB.prepare("SELECT 1 FROM services WHERE project_id = ?").bind(id).first()).toBeNull();
   });
 });
 
@@ -379,7 +511,7 @@ describe("journal et protections", () => {
     if (!before) throw new Error("membre absent");
     expect((await chief.change(admin.id, { role: "utilisateur" })).status).toBe(200);
     await expect(updateProject(env.DB, before, id, { name: "Pris" })).rejects.toThrow("conflict");
-    await expect(createProject(env.DB, before, parseProjectInput({ name: "Neuf", kind: "bot" }))).rejects.toThrow(
+    await expect(createProject(env.DB, before, parseProjectInput({ name: "Neuf", services: [SITE] }))).rejects.toThrow(
       "conflict",
     );
     expect((await read(owner, id)).project.name).toBe("Gazette");
@@ -387,9 +519,13 @@ describe("journal et protections", () => {
 
   it("refuse toute modification sans connexion, sans jeton ou depuis un sous-domaine", async () => {
     const [owner, heir] = [await signIn(), await signIn()];
-    const { id } = await create(owner);
+    const project = await create(owner);
+    const { id } = project;
     const routes: [string, string, unknown?][] = [
-      ["POST", "", { name: "Gazette", kind: "site" }],
+      ["POST", "", { name: "Gazette", services: [SITE] }],
+      ["POST", `/${id}/services`, { name: "bot", kind: "bot" }],
+      ["PATCH", serviceOf(project), { name: "Pris" }],
+      ["DELETE", serviceOf(project), { confirm: "site" }],
       ["PATCH", `/${id}`, { name: "Pris" }],
       ["DELETE", `/${id}`],
       ["POST", `/${id}/restore`],

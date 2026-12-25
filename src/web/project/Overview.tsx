@@ -1,9 +1,10 @@
 import { updateProject } from "../api";
 import { deploymentOf } from "../deployment";
 import { addressOf, DOMAIN, formatDate, KIND_LABELS } from "../labels";
-import { ProviderTag } from "../ProjectCard";
+import { ProviderTag, StatusPill } from "../ProjectCard";
 import { Link } from "../router";
-import { Avatar, CardHead, Code, Empty, Icon, Tag } from "../ui";
+import { runsLine } from "../services/draft";
+import { AgentCard, Avatar, CardHead, Code, Empty, Icon, Tag } from "../ui";
 import { type Context, NOUNS } from "./context";
 import { DeployButton } from "./Hosting";
 
@@ -42,8 +43,8 @@ const HEALTH = {
 function Described({ kind, repository }: { kind: "api" | "bot"; repository: string | null | undefined }) {
   const { title, missing, example } = TOML[kind];
   return (
-    <section className="card" aria-labelledby="described-title">
-      <CardHead id="described-title" title={title}>
+    <section className="card" aria-labelledby={`described-${kind}`}>
+      <CardHead id={`described-${kind}`} title={title}>
         <span className="hint">non décrit</span>
       </CardHead>
       <p className="soft para">
@@ -56,6 +57,7 @@ function Described({ kind, repository }: { kind: "api" | "bot"; repository: stri
 }
 
 function Branches({ details: { project }, settings, busy, act }: Context) {
+  const { subdomain } = project.services.find((service) => service.kind === "site" && service.subdomain) ?? {};
   return (
     <section className="card flush" aria-labelledby="branches-title">
       <CardHead id="branches-title" title="Aperçus de branches">
@@ -64,7 +66,7 @@ function Branches({ details: { project }, settings, busy, act }: Context) {
           <Tag>non déclaré</Tag>
         </span>
       </CardHead>
-      {!project.subdomain ? (
+      {!subdomain ? (
         <Empty icon="globe" title="Pas d'adresse publique">
           Les aperçus de branches dérivent de l'adresse du site.
           <Link className="btn" href={`/projets/${project.id}/domaines`}>
@@ -75,7 +77,7 @@ function Branches({ details: { project }, settings, busy, act }: Context) {
         <Empty icon="git" title="Aucune branche en cours">
           Pousse une branche autre que {settings.branch} : elle sera en ligne sur{" "}
           <span className="mono">
-            {project.subdomain}-&lt;branche&gt;.{DOMAIN}
+            {subdomain}-&lt;branche&gt;.{DOMAIN}
           </span>
           .
         </Empty>
@@ -96,9 +98,10 @@ function Branches({ details: { project }, settings, busy, act }: Context) {
   );
 }
 
-function Sheet({ details: { project }, settings }: Context) {
+function Sheet({ details: { project }, settings, service }: Context) {
+  const several = project.services.length > 1;
   const page = `/projets/${project.id}`;
-  const address = addressOf(project);
+  const address = addressOf(service);
   return (
     <section className="card grow" aria-labelledby="sheet-title">
       <CardHead id="sheet-title" title="Fiche">
@@ -108,13 +111,26 @@ function Sheet({ details: { project }, settings }: Context) {
         </Link>
       </CardHead>
       <dl className="kv">
-        <dt>Type</dt>
-        <dd>{KIND_LABELS[project.kind].name}</dd>
-        <dt>Fonctionnement</dt>
-        <dd>{settings.alwaysOn ? "Tourne en continu" : "Démarre à la demande"}</dd>
+        {several ? (
+          <>
+            <dt>Services</dt>
+            <dd>
+              <Link className="link" href={`${page}/services`}>
+                {project.services.length}
+              </Link>
+            </dd>
+          </>
+        ) : (
+          <>
+            <dt>Type</dt>
+            <dd>{KIND_LABELS[service.kind].name}</dd>
+            <dt>Fonctionnement</dt>
+            <dd>{service.alwaysOn ? "Tourne en continu" : "Démarre à la demande"}</dd>
+          </>
+        )}
         <dt>Adresse</dt>
         <dd>
-          {address || project.kind !== "bot" ? (
+          {address || service.kind !== "bot" ? (
             <Link className={address ? "link mono" : "link"} href={`${page}/domaines`}>
               {address ?? "À attribuer"}
             </Link>
@@ -151,8 +167,12 @@ function Sheet({ details: { project }, settings }: Context) {
         <dd className="mono">—</dd>
         <dt>Push sur {settings.branch}</dt>
         <dd>{settings.autoDeploy ? "Déploie automatiquement" : "Déploiement manuel"}</dd>
-        <dt>Build</dt>
-        <dd className="mono">{settings.buildCommand ?? "détecté automatiquement"}</dd>
+        {!several && (
+          <>
+            <dt>Build</dt>
+            <dd className="mono">{service.buildCommand ?? "détecté automatiquement"}</dd>
+          </>
+        )}
         <dt>Variables</dt>
         <dd>
           <Link className="link" href={`${page}/variables`}>
@@ -164,27 +184,63 @@ function Sheet({ details: { project }, settings }: Context) {
   );
 }
 
+function ServiceList({ details: { project } }: Context) {
+  const page = `/projets/${project.id}/services`;
+  return (
+    <section className="card" aria-labelledby="services-title">
+      <CardHead id="services-title" title="Services">
+        <Link className="btn sm ghost" href={page}>
+          <Icon name="gear" />
+          Régler
+        </Link>
+      </CardHead>
+      <ul className="rows">
+        {project.services.map((service) => (
+          <li key={service.id}>
+            <span className="t">
+              <span className="flex wrap">
+                <strong>{service.name}</strong>
+                <Tag>{KIND_LABELS[service.kind].name}</Tag>
+              </span>
+              <small>
+                {addressOf(service) ?? "sans adresse"} · {runsLine(service.alwaysOn)}
+              </small>
+            </span>
+            <StatusPill project={project} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function Overview(context: Context) {
   const { project } = context.details;
-  const health = HEALTH[project.kind === "site" && !project.subdomain ? "bot" : project.kind];
+  const { service } = context;
+  const several = project.services.length > 1;
+  const kinds = new Set(project.services.map(({ kind }) => kind));
+  const health = HEALTH[service.kind === "site" && !service.subdomain ? "bot" : service.kind];
   return (
     <div className="cols">
       <div className="col">
         <section className="card" aria-label="Dernier déploiement">
           <Empty icon="up" title="Jamais déployé">
-            Lance le premier déploiement pour mettre {NOUNS[project.kind].the} en ligne.
-            <DeployButton />
+            Lance le premier déploiement pour mettre {several ? "les services" : NOUNS[service.kind].the} en ligne.
+            <DeployButton all={several} />
           </Empty>
         </section>
-        {project.kind === "site" ? (
-          <Branches {...context} />
-        ) : (
-          <Described kind={project.kind} repository={project.repository} />
-        )}
+        {several && <ServiceList {...context} />}
+        {kinds.has("site") && <Branches {...context} />}
+        {(["api", "bot"] as const)
+          .filter((kind) => kinds.has(kind))
+          .map((kind) => (
+            <Described key={kind} kind={kind} repository={project.repository} />
+          ))}
         <section className="card" aria-labelledby="health-title">
           <CardHead id="health-title" title="Santé">
             <span className="flex">
-              <Tag>{project.subdomain ? "test de l'adresse" : "état du processus"}</Tag>
+              {several && <Tag>{service.name}</Tag>}
+              <Tag>{service.subdomain ? "test de l'adresse" : "état du processus"}</Tag>
               <span className="hint">30 derniers jours</span>
             </span>
           </CardHead>
@@ -206,7 +262,7 @@ export function Overview(context: Context) {
       </div>
       <div className="col">
         <Sheet {...context} />
-        {project.kind === "api" && (
+        {kinds.has("api") && (
           <section className="card" aria-labelledby="used-title">
             <CardHead id="used-title" title="Utilisée par">
               <span className="hint">0 projet</span>
@@ -214,15 +270,7 @@ export function Overview(context: Context) {
             <p className="soft">Aucun projet du Royaume ne déclare utiliser cette API pour le moment.</p>
           </section>
         )}
-        <section className="card gold" aria-labelledby="agents-title">
-          <CardHead id="agents-title" title="Pour les agents">
-            <button type="button" className="btn sm" disabled>
-              Tous les outils
-            </button>
-          </CardHead>
-          <p className="hint para">Le bouton Déployer et cet outil MCP font exactement la même chose.</p>
-          <Code>{`deploy.create { "projet": "${project.id}", "branche": "${context.settings.branch}" }`}</Code>
-        </section>
+        <AgentCard>{`Déploie ${project.name} depuis la branche ${context.settings.branch}.`}</AgentCard>
       </div>
     </div>
   );
