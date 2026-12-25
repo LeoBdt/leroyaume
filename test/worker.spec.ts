@@ -29,7 +29,7 @@ describe("état du site", () => {
 
 describe("en-têtes de sécurité", () => {
   it("sont posés sur toute réponse, erreurs comprises", async () => {
-    for (const path of ["/api/health", "/api/inconnu"]) {
+    for (const path of ["/api/health", "/api/inconnu", "/confidentialite"]) {
       const headers = (await call(path)).headers;
       expect(headers.get("Content-Security-Policy")).toContain("default-src 'self'");
       expect(headers.get("Content-Security-Policy")).not.toContain("unsafe-inline");
@@ -38,6 +38,7 @@ describe("en-têtes de sécurité", () => {
       expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
       expect(headers.get("X-Frame-Options")).toBe("DENY");
       expect(headers.get("Referrer-Policy")).toBe("same-origin");
+      expect(headers.get("X-Robots-Tag")).toBe("noindex");
     }
   });
 });

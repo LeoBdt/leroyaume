@@ -5,6 +5,7 @@ import { Login } from "./Login";
 import { MemberPage } from "./MemberPage";
 import { Members } from "./Members";
 import { NewProject } from "./NewProject";
+import { Privacy } from "./Privacy";
 import { ProjectPage, type ProjectTab } from "./ProjectPage";
 import { Projects } from "./Projects";
 import { navigate, usePath } from "./router";
@@ -42,6 +43,7 @@ export function App() {
     if (state.kind === "ready" && path === "/") navigate("/projets", true);
   }, [state.kind, path]);
 
+  if (path === "/confidentialite") return <Privacy />;
   if (state.kind === "loading") return <main className="splash" aria-busy="true" aria-label="Chargement" />;
   if (state.kind === "anonymous") return <Login />;
   if (state.kind === "failed") {
