@@ -1,8 +1,13 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import type { MemberSummary } from "./api";
+import { LOGO_BACKGROUND } from "./environment";
 import { ROLE_LABELS } from "./labels";
+import { Link } from "./router";
 
 const ICONS = {
+  box: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
+  plus: "M12 5v14M5 12h14",
+  lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3",
   users: "M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0M3 20c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 15c2 .6 3 2.5 3 5",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2",
   chevron: "m9 6 6 6-6 6",
@@ -10,10 +15,22 @@ const ICONS = {
   menu: "M4 6h16M4 12h16M4 18h16",
   logout: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
   sun: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
+  search: "M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0M16.5 16.5 21 21",
+  bell: "M6 17v-6a6 6 0 0 1 12 0v6l2 1H4zM10 21h4",
+  more: "M5 11h2v2H5zM11 11h2v2h-2zM17 11h2v2h-2z",
+  term: "M4 5h16v14H4zM8 10l3 2-3 2M13 15h4",
+  copy: "M9 9h11v11H9zM5 15V4h11",
+  globe: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
+  up: "M12 19V5M6 11l6-6 6 6",
+  pause: "M8 5v14M16 5v14",
+  gear: "M4 7h9M19 7h1M4 17h1M11 17h9M18.5 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M10.5 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0",
+  user: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21c0-4 4-6 8-6s8 2 8 6",
   moon: "M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z",
 };
 
-export function Icon({ name }: { name: keyof typeof ICONS }) {
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name }: { name: IconName }) {
   return (
     <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
       <path d={ICONS[name]} />
@@ -53,7 +70,7 @@ const PIXELS = CROWN.flatMap((row, y) =>
 export function Logo({ bare = false }: { bare?: boolean }) {
   return (
     <svg viewBox={bare ? "3 4 14 11" : "0 0 20 20"} shapeRendering="crispEdges" role="img" aria-label="Logo du Royaume">
-      {!bare && <rect width="20" height="20" fill="#4a90e2" />}
+      {!bare && <rect width="20" height="20" fill={LOGO_BACKGROUND} />}
       {PIXELS.map(({ x, y, fill }) => (
         <rect key={`${x}-${y}`} x={x} y={y} width="1.03" height="1.03" fill={fill} />
       ))}
@@ -67,6 +84,18 @@ export const Avatar = ({ name, large = false }: { name: string; large?: boolean 
   </span>
 );
 
+/** Vignette d'un projet : ses initiales, sur une couleur tirée de son identifiant pour qu'elle ne change jamais. */
+export function ProjectIcon({ id, name, large = false }: { id: string; name: string; large?: boolean }) {
+  const tone = [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 6;
+  const words = name.split(/[\s-]+/).filter(Boolean);
+  const initials = words.length > 1 ? words.slice(0, 2).map((word) => [...word][0]) : [...name].slice(0, 2);
+  return (
+    <span className={`ico tone-${tone}${large ? " lg" : ""}`} aria-hidden="true">
+      {initials.join("").toUpperCase()}
+    </span>
+  );
+}
+
 export const Tag = ({ children }: { children: ReactNode }) => <span className="tag">{children}</span>;
 export const Pill = ({ tone, children }: { tone: "ok" | "bad" | "off" | "info"; children: ReactNode }) => (
   <span className={`pill ${tone}`}>{children}</span>
@@ -79,12 +108,12 @@ export const MemberTags = ({ member }: { member: MemberSummary }) => (
   </span>
 );
 
-export function PageHead({ title, sub, children }: { title: string; sub: string; children?: ReactNode }) {
+export function PageHead({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
   return (
     <header className="head">
       <div>
         <h1>{title}</h1>
-        <p className="sub">{sub}</p>
+        {sub && <p className="sub">{sub}</p>}
       </div>
       {children}
     </header>
@@ -125,12 +154,111 @@ export function Switch(props: {
   );
 }
 
+/** Champ de formulaire : son étiquette, son aide, et l'erreur qui remplace l'aide. */
+export function Field(props: {
+  label: string;
+  hint?: ReactNode;
+  error?: string | null | undefined;
+  children: (field: { id: string; "aria-describedby": string; "aria-invalid": boolean }) => ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{props.label}</label>
+      {props.children({ id, "aria-describedby": `${id}-hint`, "aria-invalid": Boolean(props.error) })}
+      <p id={`${id}-hint`} className={props.error ? "hint bad" : "hint"}>
+        {props.error || props.hint}
+      </p>
+    </div>
+  );
+}
+
+type Options<T extends string> = readonly (readonly [value: T, label: string])[];
+
+/** Choix visibles côte à côte. */
+export function Segments<T extends string>(props: {
+  label: string;
+  value: T;
+  options: Options<T>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <fieldset className="seg" aria-label={props.label}>
+      {props.options.map(([value, label]) => (
+        <button type="button" key={value} aria-pressed={value === props.value} onClick={() => props.onChange(value)}>
+          {label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Choix dans un menu déroulant, à la largeur de son texte. */
+export function Select<T extends string>(props: {
+  label: string;
+  value: T;
+  options: Options<T>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <span className="select">
+      <select
+        className="inp"
+        aria-label={props.label}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value as T)}
+      >
+        {props.options.map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <Icon name="down" />
+    </span>
+  );
+}
+
+export function Search(props: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <span className="search">
+      <Icon name="search" />
+      <input
+        className="inp"
+        type="search"
+        placeholder={props.placeholder}
+        aria-label={props.label}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+      />
+    </span>
+  );
+}
+
+export function Tabs({ label, items }: { label: string; items: { href: string; label: string; active: boolean }[] }) {
+  return (
+    <nav className="tabs" aria-label={label}>
+      {items.map((item) => (
+        <Link className="tab" key={item.href} href={item.href} aria-current={item.active ? "page" : undefined}>
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 /** Fenêtre de confirmation. S'ouvre à l'affichage, se ferme avec Échap. */
 export function Confirm(props: {
   title: string;
   children: ReactNode;
   action: string;
   danger?: boolean;
+  disabled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -139,12 +267,17 @@ export function Confirm(props: {
   return (
     <dialog ref={dialog} className="modal" aria-labelledby="confirm-title" onClose={props.onClose}>
       <h2 id="confirm-title">{props.title}</h2>
-      <p>{props.children}</p>
+      <div className="modal-body">{props.children}</div>
       <div className="form-foot">
         <button type="button" className="btn" onClick={props.onClose}>
           Annuler
         </button>
-        <button type="button" className={props.danger ? "btn pri danger" : "btn pri"} onClick={props.onConfirm}>
+        <button
+          type="button"
+          className={props.danger ? "btn pri danger" : "btn pri"}
+          disabled={props.disabled}
+          onClick={props.onConfirm}
+        >
           {props.action}
         </button>
       </div>

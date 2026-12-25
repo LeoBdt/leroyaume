@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityPage } from "./ActivityPage";
-import { fetchMe, fetchMembers, type Member, type MemberSummary } from "./api";
+import { fetchMe, fetchMembers, fetchProjects, type Member, type MemberSummary, type Project } from "./api";
 import { Login } from "./Login";
 import { MemberPage } from "./MemberPage";
 import { Members } from "./Members";
+import { NewProject } from "./NewProject";
 import { Privacy } from "./Privacy";
+import { ProjectPage, type ProjectTab } from "./ProjectPage";
+import { Projects } from "./Projects";
 import { navigate, usePath } from "./router";
 import { Shell } from "./Shell";
 import { Notice } from "./ui";
@@ -13,7 +16,7 @@ type State =
   | { kind: "loading" }
   | { kind: "anonymous" }
   | { kind: "failed"; message: string }
-  | { kind: "ready"; me: Member; members: MemberSummary[] };
+  | { kind: "ready"; me: Member; members: MemberSummary[]; projects: Project[] };
 
 export function App() {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -22,7 +25,9 @@ export function App() {
   const load = useCallback(async () => {
     try {
       const me = await fetchMe();
-      setState(me ? { kind: "ready", me: me.member, members: await fetchMembers() } : { kind: "anonymous" });
+      if (!me) return setState({ kind: "anonymous" });
+      const [members, projects] = await Promise.all([fetchMembers(), fetchProjects()]);
+      setState({ kind: "ready", me: me.member, members, projects });
     } catch (error) {
       setState({ kind: "failed", message: (error as Error).message });
     }
@@ -30,8 +35,12 @@ export function App() {
   useEffect(() => {
     load();
   }, [load]);
+  const reloadProjects = useCallback(async () => {
+    const projects = await fetchProjects();
+    setState((current) => (current.kind === "ready" ? { ...current, projects } : current));
+  }, []);
   useEffect(() => {
-    if (state.kind === "ready" && path === "/") navigate("/membres", true);
+    if (state.kind === "ready" && path === "/") navigate("/projets", true);
   }, [state.kind, path]);
 
   if (path === "/confidentialite") return <Privacy />;
@@ -50,8 +59,8 @@ export function App() {
     );
   }
 
-  const { me, members } = state;
-  const shell = { me, memberCount: members.length };
+  const { me, members, projects } = state;
+  const shell = { me, members, projects };
   const id = path.match(/^\/membres\/(\d+)$/)?.[1];
   const member = members.find((candidate) => candidate.id === id);
 
@@ -64,11 +73,55 @@ export function App() {
         section="membres"
         crumbs={[{ label: "Membres", href: "/membres" }, { label: member.displayName }]}
       >
-        <MemberPage key={member.id} member={member} me={me} onUpdated={replace} />
+        <MemberPage key={member.id} member={member} me={me} projects={projects} onUpdated={replace} />
       </Shell>
     );
   }
-  if (path === "/membres" || path === "/") {
+  if (path === "/projets" || path === "/") {
+    return (
+      <Shell {...shell} section="projets" crumbs={[{ label: "Projets" }]}>
+        <Projects projects={projects} me={me} onChanged={reloadProjects} />
+      </Shell>
+    );
+  }
+  if (path === "/projets/nouveau" && me.permissions.includes("projects.create")) {
+    return (
+      <Shell
+        {...shell}
+        section="projets"
+        crumbs={[{ label: "Projets", href: "/projets" }, { label: "Nouveau projet" }]}
+      >
+        <NewProject projects={projects} me={me} onChanged={reloadProjects} />
+      </Shell>
+    );
+  }
+  const [, projectId, tab = ""] = path.match(/^\/projets\/([0-9a-f]{16})(?:\/(equipe|reglages))?$/) ?? [];
+  if (projectId) {
+    const name = projects.find((project) => project.id === projectId)?.name ?? "Projet";
+    const page = { "": null, equipe: "Équipe", reglages: "Réglages" }[tab];
+    return (
+      <Shell
+        {...shell}
+        section="projets"
+        crumbs={[
+          { label: "Projets", href: "/projets" },
+          page ? { label: name, href: `/projets/${projectId}` } : { label: name },
+          ...(page ? [{ label: page }] : []),
+        ]}
+      >
+        <ProjectPage
+          key={projectId}
+          id={projectId}
+          tab={tab as ProjectTab}
+          me={me}
+          members={members}
+          projects={projects}
+          onChanged={reloadProjects}
+        />
+      </Shell>
+    );
+  }
+  if (path === "/membres") {
     return (
       <Shell {...shell} section="membres" crumbs={[{ label: "Membres" }]}>
         <Members members={members} meId={me.id} />

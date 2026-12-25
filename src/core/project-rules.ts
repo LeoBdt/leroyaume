@@ -1,0 +1,97 @@
+import type { Permission } from "./permissions";
+
+/** Règles des projets, sans base de données : le site les applique aussi pour guider la saisie. */
+
+export const KINDS = ["site", "api", "bot"] as const;
+export type Kind = (typeof KINDS)[number];
+
+/** Rôles que l'on donne dans un projet. Le propriétaire est à part : il n'y en a qu'un. */
+export const TEAM_ROLES = ["lecteur", "contributeur", "gerant"] as const;
+export type TeamRole = (typeof TEAM_ROLES)[number];
+export type ProjectRole = TeamRole | "proprietaire";
+
+export const isKind = (value: unknown): value is Kind => KINDS.includes(value as Kind);
+export const isTeamRole = (value: unknown): value is TeamRole => TEAM_ROLES.includes(value as TeamRole);
+
+export const TRASH_DAYS = 7;
+export const NAME_MAX = 40;
+export const DESCRIPTION_MAX = 200;
+
+/** Ce qu'une personne peut faire sur un projet. */
+export interface Access {
+  /** Voir la fiche de base. */
+  view: boolean;
+  /** Voir le dépôt, l'équipe et l'activité. */
+  details: boolean;
+  /** Modifier le nom, la description, le type et le dépôt. */
+  edit: boolean;
+  /** Gérer l'équipe et l'adresse. */
+  manage: boolean;
+  /** Rendre privé ou public, céder le projet. */
+  own: boolean;
+  /** Mettre à la corbeille, restaurer, effacer. */
+  remove: boolean;
+}
+
+export function accessOf(
+  role: ProjectRole | null,
+  permissions: readonly Permission[],
+  project: { private: boolean; deleted: boolean },
+): Access {
+  const managesAll = permissions.includes("projects.manage_all");
+  const removesAll = permissions.includes("projects.delete_all");
+  const owner = role === "proprietaire";
+  const remove = owner || removesAll;
+  // Dans la corbeille, un projet ne se voit et ne se touche que pour le restaurer ou l'effacer.
+  if (project.deleted) {
+    return { view: remove, details: remove, edit: false, manage: false, own: false, remove };
+  }
+  const manage = owner || role === "gerant" || managesAll;
+  const details = role !== null || managesAll || removesAll;
+  return {
+    view: details || !project.private,
+    details,
+    edit: manage || role === "contributeur",
+    manage,
+    own: owner || (managesAll && removesAll),
+    remove,
+  };
+}
+
+// Caractères invisibles ou qui inversent le sens de lecture : ils servent à imiter un autre nom.
+const DECEPTIVE = /[\p{Cc}\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/u;
+
+/** Texte nettoyé, ou `null` s'il n'est pas acceptable. */
+export function cleanText(value: unknown, min: number, max: number): string | null {
+  if (typeof value !== "string" || DECEPTIVE.test(value)) return null;
+  const text = value.trim();
+  return text.length >= min && text.length <= max ? text : null;
+}
+
+/** Accepte l'adresse d'un dépôt GitHub ou « compte/dépôt », et renvoie toujours cette forme courte. */
+export function cleanRepository(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const short = value
+    .trim()
+    .replace(/^https:\/\/github\.com\//i, "")
+    .replace(/\/$/, "")
+    .replace(/\.git$/i, "");
+  const [, name] = short.match(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/([A-Za-z0-9._-]{1,100})$/) ?? [];
+  return name && !/^\.+$/.test(name) ? short : null;
+}
+
+/** Adresses gardées pour le site, le courrier, et tout nom qui pourrait servir à tromper un membre. */
+const RESERVED = new Set(
+  `www admin administration root api api-interne mcp mail smtp imap pop pop3 webmail mx ftp ns ns1 ns2 dns
+   autoconfig autodiscover preprod prod production staging dev test localhost status statut cdn assets static
+   auth oauth login connexion compte account accounts password securite security support aide help paiement
+   billing discord github railway vercel cloudflare royaume le-royaume leroyaume`.split(/\s+/),
+);
+
+export type SubdomainProblem = "invalid" | "reserved";
+
+export function subdomainProblem(value: string): SubdomainProblem | null {
+  // Pas de double tiret : « xn-- » cache des caractères d'un autre alphabet.
+  if (!/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/.test(value) || value.includes("--")) return "invalid";
+  return RESERVED.has(value) ? "reserved" : null;
+}

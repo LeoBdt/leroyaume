@@ -6,7 +6,10 @@ import { Logo } from "./ui";
 const FACTS: [string, string][] = [
   ["Mot de passe", "Jamais demandé. La connexion se fait sur discord.com."],
   ["Reçu de Discord", "Ton identifiant, ton pseudo, ton nom affiché et ta présence sur le serveur."],
-  ["Gardé par le site", "Ton identifiant, tes noms, tes droits, tes dates de connexion et le journal de tes actions."],
+  [
+    "Gardé par le site",
+    "Ton identifiant, tes noms, tes droits, tes dates de connexion, tes projets et le journal de tes actions.",
+  ],
   [
     "Visible par",
     "Les membres pour tes noms, ton rôle et tes dates de connexion. Les responsables du site pour le reste.",

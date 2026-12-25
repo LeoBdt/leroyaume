@@ -1,0 +1,95 @@
+import type { MouseEvent } from "react";
+import type { Project } from "./api";
+import { deploymentOf } from "./deployment";
+import { addressOf, KIND_LABELS } from "./labels";
+import { PrivateMark, ProviderTag, StatusPill } from "./ProjectCard";
+import { ProjectMenu } from "./ProjectMenu";
+import { Link, navigate } from "./router";
+import { TrashActions, TrashDelay } from "./Trash";
+import { Avatar, ProjectIcon, Tag } from "./ui";
+
+const NONE = <span className="soft">—</span>;
+
+/** Raccourci à la souris : toute la ligne ouvre le projet. Au clavier, c'est le lien du nom qui sert. */
+const openRow = (event: MouseEvent, id: string) => {
+  if (!(event.target as Element).closest("a, button, dialog, [popover]")) navigate(`/projets/${id}`);
+};
+
+export function ProjectTable({ projects, onChanged }: { projects: Project[]; onChanged: () => Promise<void> }) {
+  return (
+    <section className="card flush projects" aria-label="Liste des projets">
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Projet</th>
+              <th>Type</th>
+              <th>Adresse</th>
+              <th>Hébergeur</th>
+              <th>Responsable</th>
+              <th>Dernier déploiement</th>
+              <th>État</th>
+              <th className="end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {projects.map((project) => {
+              const { provider } = deploymentOf(project);
+              const trashed = project.deletedAt !== null;
+              return (
+                <tr
+                  key={project.id}
+                  className={trashed ? undefined : "click"}
+                  onClick={trashed ? undefined : (event) => openRow(event, project.id)}
+                >
+                  <td>
+                    <div className="cell">
+                      <ProjectIcon id={project.id} name={project.name} />
+                      <div className="t">
+                        <span className="name">
+                          {trashed ? (
+                            <strong className="trunc">{project.name}</strong>
+                          ) : (
+                            <Link className="trunc" href={`/projets/${project.id}`}>
+                              {project.name}
+                            </Link>
+                          )}
+                          {project.private && <PrivateMark />}
+                        </span>
+                        <small className="trunc">{project.description || "Pas encore de description."}</small>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <Tag>{KIND_LABELS[project.kind].name}</Tag>
+                  </td>
+                  <td className="mono">
+                    {addressOf(project) ? <span className="trunc">{addressOf(project)}</span> : NONE}
+                  </td>
+                  <td>{provider ? <ProviderTag provider={provider} /> : NONE}</td>
+                  <td>
+                    <div className="cell nowrap">
+                      <Avatar name={project.ownerName} />
+                      {project.ownerName}
+                    </div>
+                  </td>
+                  <td className="soft nowrap">{trashed ? <TrashDelay project={project} /> : NONE}</td>
+                  <td>
+                    <StatusPill project={project} />
+                  </td>
+                  <td className="end">
+                    {trashed ? (
+                      <TrashActions project={project} onChanged={onChanged} />
+                    ) : (
+                      <ProjectMenu project={project} />
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

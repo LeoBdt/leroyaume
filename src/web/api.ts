@@ -1,8 +1,10 @@
 import type { Activity } from "../core/audit";
 import type { Member, MemberChange } from "../core/members";
+import type { TeamRole } from "../core/project-rules";
+import type { Project, ProjectDetails, ProjectInput, TeamMember } from "../core/projects";
 import type { RefusalCode } from "../core/refusal";
 
-export type { Activity, Member, MemberChange };
+export type { Activity, Member, MemberChange, Project, ProjectDetails, ProjectInput, TeamMember };
 
 /** Ce que l'on voit d'un autre membre quand on ne gère pas les droits. */
 export type MemberSummary = Omit<Member, "overrides" | "permissions" | "projectLimit" | "suspendedBy" | "revision"> &
@@ -19,16 +21,21 @@ const MESSAGES: Partial<Record<RefusalCode | string, string>> = {
   own_rights: "Tu ne peux pas modifier tes propres droits.",
   outranked: "Cette personne a des droits que tu n'as pas : tu ne peux pas agir sur son compte.",
   cannot_grant: "Tu ne peux pas donner un droit que tu n'as pas.",
+  owner_protected: "Le rôle du propriétaire ne se modifie pas : il faut lui demander de céder le projet.",
+  limit_reached: "La limite de projets est atteinte. Un projet dans la corbeille compte encore.",
+  subdomain_taken: "Cette adresse est déjà prise.",
+  subdomain_reserved: "Cette adresse est réservée par le Royaume.",
+  invalid: "Une des valeurs n'est pas acceptée. Vérifie ta saisie.",
   conflict: "Cette fiche vient d'être modifiée par quelqu'un d'autre. Recharge la page, puis recommence.",
   too_many: "Trop de modifications d'affilée. Attends une minute.",
-  not_found: "Cette personne est introuvable.",
+  not_found: "Introuvable. La fiche a peut-être été supprimée.",
   csrf_refused: "Ta session a changé. Recharge la page.",
 };
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
-    code: string,
+    readonly code: string,
   ) {
     super(MESSAGES[code] ?? "Le site ne répond pas comme prévu. Réessaie dans un instant.");
   }
@@ -76,3 +83,17 @@ export function fetchActivity(filter: { outcome?: string; before?: number }) {
 export const logout = () => send("POST", "/api/auth/logout");
 export const updateMember = (id: string, change: MemberChange) =>
   send<{ member: MemberSummary }>("PATCH", `/api/members/${id}`, change).then((body) => body.member);
+
+export const fetchProjects = () => request<{ projects: Project[] }>("/api/projects").then((body) => body.projects);
+export const fetchProject = (id: string) => request<ProjectDetails>(`/api/projects/${id}`);
+export const createProject = (input: Partial<ProjectInput>) =>
+  send<{ project: Project }>("POST", "/api/projects", input).then((body) => body.project);
+export const updateProject = (id: string, change: Partial<ProjectInput>) =>
+  send("PATCH", `/api/projects/${id}`, change);
+export const setTeamRole = (id: string, member: string, role: TeamRole) =>
+  send("PUT", `/api/projects/${id}/team/${member}`, { role });
+export const removeFromTeam = (id: string, member: string) => send("DELETE", `/api/projects/${id}/team/${member}`);
+export const transferProject = (id: string, owner: string) => send("POST", `/api/projects/${id}/transfer`, { owner });
+export const trashProject = (id: string) => send("DELETE", `/api/projects/${id}`);
+export const restoreProject = (id: string) => send("POST", `/api/projects/${id}/restore`);
+export const purgeProject = (id: string, confirm: string) => send("POST", `/api/projects/${id}/purge`, { confirm });

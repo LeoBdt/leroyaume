@@ -64,6 +64,17 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
 - Une session dure 24 heures, sans prolongation : la reconnexion vérifie que la personne est toujours sur le
   serveur Discord. Une suspension coupe l'accès tout de suite.
 
+## Projets
+
+- Quatre rôles dans un projet : **Lecteur** (voit les détails), **Contributeur** (modifie la fiche), **Gérant**
+  (gère l'équipe et l'adresse), **Propriétaire** (cède, rend privé, supprime). La règle complète est `accessOf`
+  dans `src/core/project-rules.ts` : le serveur et l'interface s'en servent tous les deux.
+- Un projet est visible par défaut : les autres membres en voient la fiche de base, jamais le dépôt, l'équipe ni
+  l'activité. Un projet privé répond comme un projet qui n'existe pas, et son nom est caché dans le journal.
+- Un projet supprimé reste 7 jours dans la corbeille, avec son adresse bloquée, et compte dans la limite.
+  L'effacer avant demande d'écrire son nom.
+- Céder un projet demande que la personne soit dans l'équipe et qu'elle ait encore de la place.
+
 ## Interface
 
 - Direction retenue : « Atelier » (cartes en grille, fond neutre chaud, typographie Geist), aux couleurs

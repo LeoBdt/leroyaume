@@ -2,6 +2,22 @@ import { type ActivityQuery, listActivity } from "../core/audit";
 import { readHealth } from "../core/health";
 import { listMembers, type Member, parseMemberChange, updateMember } from "../core/members";
 import type { Permission } from "../core/permissions";
+import {
+  createProject,
+  listProjects,
+  parseNewOwner,
+  parseProjectChange,
+  parseProjectInput,
+  parseTeamRole,
+  purgeProject,
+  readProject,
+  removeFromTeam,
+  restoreProject,
+  setTeamRole,
+  transferProject,
+  trashProject,
+  updateProject,
+} from "../core/projects";
 import { Refusal, type RefusalCode } from "../core/refusal";
 import { closeSession, readSession, type Session } from "../core/sessions";
 import { finishLogin, founders, startLogin } from "./auth";
@@ -19,6 +35,10 @@ const STATUS: Record<RefusalCode, number> = {
   own_rights: 403,
   outranked: 403,
   cannot_grant: 403,
+  owner_protected: 403,
+  limit_reached: 409,
+  subdomain_taken: 409,
+  subdomain_reserved: 409,
   conflict: 409,
   too_many: 429,
 };
@@ -67,7 +87,10 @@ function readActivityQuery(request: Request, member: Member): ActivityQuery {
   if (outcome !== null && outcome !== "ok" && outcome !== "refused" && outcome !== "failed")
     throw new Refusal("invalid");
   return {
+    viewerId: member.id,
     showRights: member.permissions.includes("rights.manage"),
+    showPrivateProjects:
+      member.permissions.includes("projects.manage_all") || member.permissions.includes("projects.delete_all"),
     before: before === null ? undefined : Number(before),
     outcome: outcome ?? undefined,
   };
@@ -84,6 +107,42 @@ async function handlePublic(request: Request, env: Env, route: string): Promise<
   }
   if (route === "GET /api/auth/login") return startLogin(request, env);
   if (route === "GET /api/auth/callback") return finishLogin(request, env);
+  return null;
+}
+
+/** Tout ce qui concerne les projets. Renvoie `null` si l'adresse ne correspond à rien. */
+async function handleProjects(request: Request, env: Env, route: string, member: Member): Promise<Response | null> {
+  const db = env.DB;
+  const done = () => json({ ok: true });
+  if (route === "GET /api/projects") return json({ projects: await listProjects(db, member) });
+  if (route === "POST /api/projects") {
+    return json({ project: await createProject(db, member, parseProjectInput(await readJson(request))) }, 201);
+  }
+  const [, method, id = "", rest = ""] = route.match(/^([A-Z]+) \/api\/projects\/([0-9a-f]{16})(\/.*)?$/) ?? [];
+  if (!method) return null;
+  if (rest === "") {
+    if (method === "GET") return json(await readProject(db, member, id));
+    if (method === "DELETE") return trashProject(db, member, id).then(done);
+    if (method === "PATCH") {
+      return json({ project: await updateProject(db, member, id, parseProjectChange(await readJson(request))) });
+    }
+  }
+  if (method === "POST") {
+    if (rest === "/restore") return json({ project: await restoreProject(db, member, id) });
+    if (rest === "/transfer") {
+      return transferProject(db, founders(env), member, id, parseNewOwner(await readJson(request))).then(done);
+    }
+    if (rest === "/purge") {
+      const { confirm } = ((await readJson(request)) ?? {}) as { confirm?: unknown };
+      return purgeProject(db, member, id, confirm).then(done);
+    }
+  }
+  const target = rest.match(/^\/team\/(\d{5,25})$/)?.[1];
+  if (target && method === "PUT") {
+    const role = parseTeamRole(await readJson(request));
+    return setTeamRole(db, founders(env), member, id, target, role).then(done);
+  }
+  if (target && method === "DELETE") return removeFromTeam(db, member, id, target).then(done);
   return null;
 }
 
@@ -107,6 +166,8 @@ async function handlePrivate(request: Request, env: Env, route: string, session:
     const change = parseMemberChange(await readJson(request));
     return json({ member: visibleTo(member, await updateMember(env.DB, founders(env), member, target, change)) });
   }
+  const response = await handleProjects(request, env, route, member);
+  if (response) return response;
   throw new Refusal("not_found");
 }
 
@@ -122,7 +183,9 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (!isSafeMethod(request.method) && request.headers.get("X-CSRF-Token") !== session.csrfToken) {
       return json({ error: "csrf_refused" }, 403);
     }
-    if (request.method === "PATCH" && !(await env.CHANGE_LIMIT.limit({ key: session.member.id })).success) {
+    // La déconnexion n'est jamais freinée.
+    const changes = !isSafeMethod(request.method) && route !== "POST /api/auth/logout";
+    if (changes && !(await env.CHANGE_LIMIT.limit({ key: session.member.id })).success) {
       throw new Refusal("too_many");
     }
     return await handlePrivate(request, env, route, session);

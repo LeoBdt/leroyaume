@@ -62,6 +62,8 @@ Ce que couvrent les tests :
 | `test/worker.spec.ts`         | État du site, en-têtes de sécurité, HTTPS, refus des autres origines, journal d'audit.     |
 | `test/auth.spec.ts`           | Connexion Discord (simulé), refus, pannes, durée et fermeture des sessions.                |
 | `test/rights.spec.ts`         | Rôles, réglage des droits, suspension, demandes simultanées, protection des modifications. |
+| `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.      |
+| `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site.                                                   |
 | `test/node/check-secrets.mjs` | Le détecteur de secrets reconnaît bien chaque type de secret.                              |
 | `test/node/deploy.mjs`        | La mise en ligne n'ouvre jamais une version cassée et remet la précédente en cas d'échec.  |
 
@@ -74,6 +76,12 @@ cookie illisible par les scripts ; la base n'en contient que l'empreinte.
 Les droits se règlent sur le site, à partir de trois rôles. Les règles sont dans [`AGENTS.md`](AGENTS.md), leur
 code dans `src/core/permissions.ts` et `src/core/members.ts`. Chaque changement, refusé ou non, est écrit
 dans le journal.
+
+## Projets
+
+Un projet a une fiche (nom, description, type, dépôt, adresse) et une équipe. L'adresse est un sous-domaine de
+`leroyaume.fun`, réservé dès la création et unique. Les droits de chaque rôle, la visibilité et la corbeille sont
+décrits dans [`AGENTS.md`](AGENTS.md) ; le code est dans `src/core/project-rules.ts` et `src/core/projects.ts`.
 
 ## Intégration continue
 
@@ -100,7 +108,7 @@ l'onglet [Actions](https://github.com/LeoBdt/leroyaume/actions).
 2. Clique sur « Run workflow », choisis la branche, puis confirme.
 3. Une fois l'exécution verte, essaie-la sur [preprod.leroyaume.fun](https://preprod.leroyaume.fun).
 
-La préproduction a sa propre base et ne montre qu'une version à la fois : la prochaine fusion sur `main` ou le
+Son logo et son icône d'onglet sont rouges. La préproduction a sa propre base et ne montre qu'une version à la fois : la prochaine fusion sur `main` ou le
 prochain essai remplace celle-ci. Une migration déjà essayée y reste appliquée : pour la corriger, ajoute un
 nouveau fichier au lieu de modifier celui qui a été essayé.
 
