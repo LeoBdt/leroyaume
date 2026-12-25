@@ -3,7 +3,7 @@ import type { Health } from "../core/health";
 
 type State = { kind: "loading" } | { kind: "ready"; health: Health } | { kind: "unreachable" };
 
-/** Page du socle : prouve que l'interface, le Worker et la base se parlent. L'interface de la maquette arrive à l'étape 3. */
+/** État du site : interface, Worker et base de données. */
 export function App() {
   const [state, setState] = useState<State>({ kind: "loading" });
 
@@ -19,9 +19,9 @@ export function App() {
   }, []);
 
   return (
-    <main className="socle">
+    <main className="status">
       <h1>Le Royaume</h1>
-      <p className="lead">Le socle est en place. L'interface arrive.</p>
+      <p className="lead">État du site.</p>
       <dl className="card" aria-live="polite">
         <div>
           <dt>Site</dt>

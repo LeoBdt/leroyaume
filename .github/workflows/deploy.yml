@@ -24,7 +24,7 @@ concurrency:
 jobs:
   deploy:
     name: Mettre en ligne (${{ inputs.cible || 'preprod' }})
-    # En attente tant que Cloudflare n'est pas branché (README, « Première mise en ligne »).
+    # Interrupteur : la mise en ligne ne tourne que si la variable de dépôt DEPLOY_ENABLED vaut « true ».
     if: vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15

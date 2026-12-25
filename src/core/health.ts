@@ -1,4 +1,4 @@
-/** État du site, lu par la supervision et par la page d'accueil du socle. */
+/** État du site, lu par la supervision et par l'interface. */
 export interface Health {
   ok: boolean;
   environment: string;

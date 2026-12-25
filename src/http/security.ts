@@ -30,7 +30,7 @@ const SECURITY_HEADERS: Record<string, string> = {
 /**
  * Une requête qui modifie quelque chose doit venir de notre propre origine. Les projets des membres
  * sont sur des sous-domaines du même domaine : sans ce contrôle, l'un d'eux pourrait agir au nom d'un
- * membre connecté. Le jeton anti-falsification s'y ajoutera avec les sessions.
+ * membre connecté.
  */
 export function isAllowedOrigin(request: Request): boolean {
   if (SAFE_METHODS.has(request.method)) return true;

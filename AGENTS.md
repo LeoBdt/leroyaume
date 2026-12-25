@@ -86,6 +86,8 @@ alignements, les tailles de texte et les débordements. Les trois doivent rester
   commit. Aucune ligne `Co-Authored-By` ni mention d'un outil d'IA dans les commits et les PR.
 - `main` reste déployable : on travaille sur une branche, on fusionne par PR relue. Pas de
   `push --force` sur `main`.
+- Le dépôt décrit le projet, pas son avancement : ni étape en cours, ni liste de choses à faire, ni consigne
+  de mise en route à usage unique dans la documentation, le code ou l'interface.
 - Une tâche n'est finie que vérifiée : tests verts et, pour l'interface, écran ouvert et essayé.
 - Un agent qui bute sur un choix structurant (dépendance, schéma, contrat d'un module) le signale
   au lieu de trancher seul.
@@ -99,7 +101,7 @@ alignements, les tailles de texte et les débordements. Les trois doivent rester
   code qui tourne encore, et un changement cassant se fait en deux mises en ligne.
 - Chaque flux d'intégration continue et chaque test est expliqué dans la documentation du dépôt.
 
-## Décisions prises
+## Choix techniques
 
 - Langage : TypeScript, côté serveur comme côté interface. Interface : React.
 - Hébergement du site : Cloudflare Workers, base D1. Configuration dans `cloudflare.config.ts`, pilotée par
@@ -109,14 +111,10 @@ alignements, les tailles de texte et les débordements. Les trois doivent rester
 
 ## Code du site
 
-- `src/core/` contient toute la logique et ne dépend d'aucune façade. `src/http/` et, plus tard, le
+- `src/core/` contient toute la logique et ne dépend d'aucune façade. `src/http/` et le
   serveur MCP ne font que traduire une demande en appel au cœur.
 - Toute réponse passe par `withSecurityHeaders` et toute requête d'API par `isAllowedOrigin`
   (`src/http/security.ts`). Une nouvelle route ne contourne ni l'un ni l'autre.
 - Un changement de schéma est un nouveau fichier dans `migrations/`, jamais la modification d'un ancien.
   Une migration reste compatible avec le code déjà en ligne : elle est appliquée avant lui.
 - `pnpm check` (lint, types, tests, build) doit passer avant toute PR.
-
-## Décisions en attente
-
-- Hébergeurs pris en charge dès la première version.

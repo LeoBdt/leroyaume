@@ -27,7 +27,7 @@ body {
   color: var(--ink);
   font: 15px / 1.5 var(--sans);
 }
-.socle {
+.status {
   max-width: 610px;
   margin: 0 auto;
   padding: 89px 21px 55px;
