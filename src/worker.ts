@@ -1,8 +1,11 @@
 import { handleApi, json } from "./http/router";
-import { withSecurityHeaders } from "./http/security";
+import { redirectToHttps, withSecurityHeaders } from "./http/security";
 
 export default {
   async fetch(request, env): Promise<Response> {
+    const redirect = redirectToHttps(request);
+    if (redirect) return withSecurityHeaders(redirect, env.ENVIRONMENT);
+
     const { pathname } = new URL(request.url);
     let response: Response;
     try {

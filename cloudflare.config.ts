@@ -4,6 +4,7 @@ import * as entrypoint from "./src/worker.ts" with { type: "cf-worker" };
 
 // Bases D1 : identifiants renvoyés par `cf d1 create`, gardés dans databases.json. Ce ne sont pas des
 // secrets. « local » est simulée sur ta machine pour le développement et les tests.
+
 /**
  * Le mode choisit l'environnement : `--mode preprod` pour la préproduction, production sinon.
  * En développement et en test, tout est simulé en local et rien ne touche Cloudflare.
@@ -19,6 +20,7 @@ export default defineConfig(({ mode }) => {
       entrypoint,
       // Pas d'adresse *.workers.dev ni d'aperçu public : le site n'est joignable que par son domaine.
       workersDev: false,
+      domains: [target === "preprod" ? "preprod.leroyaume.fun" : "leroyaume.fun"],
       previewUrls: false,
       observability: { enabled: true },
       assets: {

@@ -45,7 +45,7 @@ Rien ne touche Cloudflare en développement ni en test : la base et le Worker so
 | `pnpm test`      | Le Worker, dans le moteur de Cloudflare avec une base vide migrée, puis le détecteur de secrets. |
 | `pnpm build`     | Le site se construit.                                                                            |
 
-Les tests du Worker couvrent l'état du site, les en-têtes de sécurité, le refus des requêtes venues d'une
+Les tests du Worker couvrent l'état du site, les en-têtes de sécurité, le passage en HTTPS, le refus des requêtes venues d'une
 autre origine et le journal d'audit.
 
 ## Intégration continue

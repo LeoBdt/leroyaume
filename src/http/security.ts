@@ -44,3 +44,14 @@ export function withSecurityHeaders(response: Response, environment: string): Re
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) secured.headers.set(name, value);
   return secured;
 }
+
+/**
+ * Renvoie vers la même adresse en HTTPS si la requête est arrivée en clair, sinon `null`.
+ * Sur ta machine, le site reste accessible en HTTP.
+ */
+export function redirectToHttps(request: Request): Response | null {
+  const url = new URL(request.url);
+  if (url.protocol !== "http:" || url.hostname === "localhost" || url.hostname === "127.0.0.1") return null;
+  url.protocol = "https:";
+  return new Response(null, { status: 308, headers: { Location: url.toString() } });
+}

@@ -1,5 +1,5 @@
 {
-  "production": { "name": "royaume", "id": "00000000-0000-0000-0000-000000000000" },
-  "preprod": { "name": "royaume-preprod", "id": "00000000-0000-0000-0000-000000000000" },
+  "production": { "name": "royaume", "id": "c574659f-1658-4ef2-8d6a-b14d268dc5e3" },
+  "preprod": { "name": "royaume-preprod", "id": "2ca2f85d-7dcf-4d78-b817-7a5e3be6e069" },
   "local": { "name": "royaume-local", "id": "00000000-0000-4000-8000-000000000000" }
 }

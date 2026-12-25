@@ -53,6 +53,24 @@ describe("politique de contenu", () => {
   });
 });
 
+describe("HTTPS obligatoire", () => {
+  const plain = (url: string, init?: RequestInit) =>
+    exports.default.fetch(new Request(url, { redirect: "manual", ...init }));
+
+  it("redirige toute requête en clair, chemin et paramètres compris", async () => {
+    for (const method of ["GET", "POST"]) {
+      const response = await plain("http://royaume.test/api/health?a=1", { method });
+      expect(response.status).toBe(308);
+      expect(response.headers.get("Location")).toBe("https://royaume.test/api/health?a=1");
+      expect(await response.text()).toBe("");
+    }
+  });
+
+  it("laisse le développement local en HTTP", async () => {
+    expect((await plain("http://localhost:5173/api/health")).status).toBe(200);
+  });
+});
+
 describe("contrôle de l'origine", () => {
   const cases: [string, Record<string, string>][] = [
     ["sans en-tête Origin", {}],
