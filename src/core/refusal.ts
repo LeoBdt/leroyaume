@@ -7,6 +7,10 @@ export type RefusalCode =
   | "own_rights"
   | "outranked"
   | "cannot_grant"
+  | "owner_protected"
+  | "limit_reached"
+  | "subdomain_taken"
+  | "subdomain_reserved"
   | "conflict"
   | "too_many";
 

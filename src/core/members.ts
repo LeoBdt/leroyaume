@@ -239,7 +239,7 @@ export async function updateMember(
     );
   }
   const [written] = await db.batch(
-    statements.concat(auditStatement(db, { ...entry, outcome: "ok" }, targetId, revision)),
+    statements.concat(auditStatement(db, { ...entry, outcome: "ok" }, { table: "members", id: targetId, revision })),
   );
   if (written?.meta.changes !== 1) throw new Refusal("conflict");
 
