@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { connectGithub, disconnectGithub, fetchGithub, type Github } from "./api";
+import { connectGithub, disconnectGithub, fetchGithub, type Github, KEYS } from "./api";
+import { arrive, lastKnown, refresh } from "./cache";
 import { formatAgo } from "./labels";
-import { CardHead, Confirm, Field, Icon } from "./ui";
+import { CardHead, Confirm, Field, Icon, Skeleton } from "./ui";
 
 /** Compte GitHub de la personne connectée, et choix d'un dépôt. */
 
@@ -18,7 +19,7 @@ function readResult(): string | null {
 }
 
 export function useGithub() {
-  const [github, setGithub] = useState<Github | null>(null);
+  const [github, setGithub] = useState(() => lastKnown<Github>(KEYS.github));
   const [error, setError] = useState(readResult);
   const [busy, setBusy] = useState(false);
   const fail = useCallback((failure: Error) => {
@@ -28,7 +29,7 @@ export function useGithub() {
   useEffect(() => {
     // Le message est lu : une page rechargée ne le montre plus.
     if (location.search) history.replaceState(null, "", location.pathname);
-    fetchGithub().then(setGithub, fail);
+    arrive(KEYS.github, fetchGithub).then(setGithub, fail);
   }, [fail]);
   const connect = () => {
     setBusy(true);
@@ -37,7 +38,7 @@ export function useGithub() {
   const disconnect = () => {
     setBusy(true);
     disconnectGithub()
-      .then(fetchGithub)
+      .then(() => refresh(KEYS.github, fetchGithub))
       .then((next) => {
         setGithub(next);
         setError(null);
@@ -153,6 +154,7 @@ export function GithubCard() {
           {error}
         </p>
       )}
+      {!github && !error && <Skeleton rows={1} />}
       {github && (
         <>
           <ScopeWarning github={github} />

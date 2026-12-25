@@ -1335,6 +1335,24 @@ ul.opts {
 .host.vps {
   --host: #4a90e2;
 }
+.skeleton {
+  display: grid;
+  gap: 8px;
+  animation: appear 0.2s 0.15s backwards;
+}
+.skeleton i {
+  height: 55px;
+  border-radius: var(--r);
+  background: var(--hover);
+}
+.card.flush > .skeleton {
+  padding: 13px 21px 21px;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
 .services.boxed {
   display: grid;
   gap: 8px;

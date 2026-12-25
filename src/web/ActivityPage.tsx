@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ACTIVITY_PAGE } from "../core/audit";
-import { type Activity, fetchActivity, type MemberSummary } from "./api";
+import { type Activity, fetchActivity, KEYS, type MemberSummary } from "./api";
+import { arrive, lastKnown } from "./cache";
 import { describeActivity, formatAgo } from "./labels";
-import { Notice, PageHead, Pill } from "./ui";
+import { Notice, PageHead, Pill, Skeleton } from "./ui";
 
 const OUTCOMES = { ok: ["ok", "Fait"], refused: ["bad", "Refusé"], failed: ["bad", "Échoué"] } as const;
 
@@ -12,22 +13,43 @@ const FILTERS = [
   ["refused", "Refusées"],
 ] as const;
 
+export const readActivity = (outcome: string) => arrive(KEYS.activity(outcome), () => fetchActivity({ outcome }));
+
 export function ActivityPage({ members }: { members: MemberSummary[] }) {
   const [outcome, setOutcome] = useState("");
-  const [activity, setActivity] = useState<Activity[] | null>(null);
+  const [activity, setActivity] = useState(() => lastKnown<Activity[]>(KEYS.activity("")));
   const [complete, setComplete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (filter: string, before?: number) => {
-    const page = await fetchActivity({ outcome: filter, ...(before !== undefined && { before }) });
-    setComplete(page.length < ACTIVITY_PAGE);
-    setActivity((shown) => (before === undefined ? page : [...(shown ?? []), ...page]));
-  }, []);
   useEffect(() => {
-    load(outcome).catch((failure: Error) => setError(failure.message));
-  }, [load, outcome]);
+    // Une réponse arrivée après un changement de filtre ne concerne plus ce qui est affiché.
+    let current = true;
+    const show = (page: Activity[] | null) => {
+      setActivity(page);
+      setComplete(page !== null && page.length < ACTIVITY_PAGE);
+    };
+    show(lastKnown<Activity[]>(KEYS.activity(outcome)));
+    readActivity(outcome).then(
+      (page) => current && show(page),
+      (failure: Error) => current && setError(failure.message),
+    );
+    return () => {
+      current = false;
+    };
+  }, [outcome]);
 
-  const more = () => load(outcome, activity?.at(-1)?.id).catch((failure: Error) => setError(failure.message));
+  const more = async () => {
+    const last = activity?.at(-1);
+    if (!last) return;
+    try {
+      const page = await fetchActivity({ outcome, before: last.id });
+      setComplete(page.length < ACTIVITY_PAGE);
+      // Seulement si la liste n'a pas changé pendant la lecture.
+      setActivity((shown) => (shown?.at(-1)?.id === last.id ? [...shown, ...page] : shown));
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
+  };
 
   return (
     <>
@@ -76,6 +98,7 @@ export function ActivityPage({ members }: { members: MemberSummary[] }) {
               </tbody>
             </table>
           </div>
+          {activity === null && <Skeleton rows={8} />}
           {activity?.length === 0 && (
             <div className="empty">
               <strong>Aucune action à montrer</strong>Les changements de droits et de suspension apparaissent ici.

@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, fetchProject, type Member, type MemberSummary, type Project, type ProjectDetails } from "./api";
+import {
+  ApiError,
+  fetchProject,
+  KEYS,
+  type Member,
+  type MemberSummary,
+  type Project,
+  type ProjectDetails,
+} from "./api";
+import { arrive, lastKnown, refresh } from "./cache";
 import { deploymentOf } from "./deployment";
 import { addressOf, formatDate, mainService } from "./labels";
 import { KindTags, PrivateTag, ProviderTag, StatusPill } from "./ProjectCard";
@@ -12,7 +21,7 @@ import { Services } from "./project/Services";
 import { Settings } from "./project/Settings";
 import { Team } from "./project/Team";
 import { Link } from "./router";
-import { Avatar, CardHead, CopyButton, Icon, Notice, ProjectIcon, Select, Tabs } from "./ui";
+import { Avatar, CardHead, CopyButton, Icon, Notice, ProjectIcon, Select, Skeleton, Tabs } from "./ui";
 
 export const PROJECT_TABS = {
   "": { label: "Aperçu", View: Overview },
@@ -104,17 +113,17 @@ export function ProjectPage(props: {
   projects: Project[];
   onChanged: () => Promise<void>;
 }) {
-  const { id, tab, onChanged } = props;
-  const [details, setDetails] = useState<ProjectDetails | null>(null);
+  const { id, tab, projects, onChanged } = props;
+  const [details, setDetails] = useState(() => lastKnown<ProjectDetails>(KEYS.project(id)));
   const [chosen, setChosen] = useState<string | null>(null);
   const [failure, setFailure] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ bad: boolean; text: string } | null>(null);
 
-  const load = useCallback(() => fetchProject(id).then(setDetails), [id]);
+  const load = useCallback(() => refresh(KEYS.project(id), () => fetchProject(id)).then(setDetails), [id]);
   useEffect(() => {
-    load().catch(setFailure);
-  }, [load]);
+    arrive(KEYS.project(id), () => fetchProject(id)).then(setDetails, setFailure);
+  }, [id]);
   // Une réussite s'efface seule. Une erreur reste jusqu'à ce qu'on la ferme.
   useEffect(() => {
     if (!toast || toast.bad) return;
@@ -158,9 +167,10 @@ export function ProjectPage(props: {
       </Notice>
     );
   }
-  if (!details) return <div aria-busy="true" />;
+  // La liste contient déjà la fiche : seules l'équipe et l'activité restent à lire.
+  const project = details?.project ?? projects.find((candidate) => candidate.id === id);
+  if (!project) return <div aria-busy="true" />;
 
-  const { project } = details;
   const { settings } = project;
   const base = `/projets/${project.id}`;
   const { View, ...shown } = PROJECT_TABS[tab];
@@ -213,16 +223,22 @@ export function ProjectPage(props: {
               />
             </div>
           )}
-          <View
-            key={"byService" in shown ? service.id : tab}
-            {...props}
-            details={details}
-            settings={settings}
-            service={service}
-            onService={setChosen}
-            busy={busy}
-            act={act}
-          />
+          {!details && tab === "equipe" ? (
+            <section className="card" aria-busy="true" aria-label="Équipe">
+              <Skeleton rows={3} />
+            </section>
+          ) : (
+            <View
+              key={"byService" in shown ? service.id : tab}
+              {...props}
+              details={details ?? { project, team: [], activity: [] }}
+              settings={settings}
+              service={service}
+              onService={setChosen}
+              busy={busy}
+              act={act}
+            />
+          )}
         </>
       )}
       <div aria-live="polite">

@@ -182,10 +182,20 @@ export async function readGithub(
   db: D1Database,
   member: Member,
 ): Promise<{ account: GithubAccount | null; repositories: Repository[] }> {
-  const row = await db
-    .prepare("SELECT login, complete, all_repositories, synced_at FROM github_accounts WHERE member_id = ?")
-    .bind(member.id)
-    .first<{ login: string; complete: number; all_repositories: number; synced_at: number }>();
+  const [accounts, listed] = await db.batch([
+    db
+      .prepare("SELECT login, complete, all_repositories, synced_at FROM github_accounts WHERE member_id = ?")
+      .bind(member.id),
+    db
+      .prepare(
+        `SELECT repository_id, name, private, default_branch FROM github_repositories
+         WHERE member_id = ? ORDER BY name`,
+      )
+      .bind(member.id),
+  ]);
+  const row = accounts?.results[0] as
+    | { login: string; complete: number; all_repositories: number; synced_at: number }
+    | undefined;
   if (!row) return { account: null, repositories: [] };
   const expired = row.synced_at < oldestValid();
   const account = {
@@ -196,13 +206,12 @@ export async function readGithub(
     expired,
   };
   if (expired) return { account, repositories: [] };
-  const { results } = await db
-    .prepare(
-      `SELECT repository_id, name, private, default_branch FROM github_repositories
-       WHERE member_id = ? ORDER BY name`,
-    )
-    .bind(member.id)
-    .all<{ repository_id: number; name: string; private: number; default_branch: string }>();
+  const results = (listed?.results ?? []) as {
+    repository_id: number;
+    name: string;
+    private: number;
+    default_branch: string;
+  }[];
   const repositories = results.map((repository) => ({
     id: repository.repository_id,
     name: repository.name,

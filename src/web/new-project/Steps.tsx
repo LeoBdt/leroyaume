@@ -8,7 +8,7 @@ import { normalize } from "../search";
 import { newService, type ServiceDraft, typeLine } from "../services/draft";
 import { ServiceRow } from "../services/ServiceRow";
 import { SUBDOMAIN_MAX, suggestSubdomain } from "../subdomain";
-import { CardHead, Empty, Field, Icon, Pill, Search, Switch, Tag } from "../ui";
+import { CardHead, Empty, Field, Icon, Pill, Search, Skeleton, Switch, Tag } from "../ui";
 import { chooseKind, type Draft, keptServices, type Problems } from "./draft";
 
 export interface StepProps {
@@ -79,13 +79,15 @@ export function RepositoryStep({
           </button>
         </Empty>
       )}
-      {github && ready && (
+      {(ready || (!github && !error)) && (
         <>
-          <ScopeWarning github={github} />
+          {github && <ScopeWarning github={github} />}
           <div className="para">
             <Search label="Chercher un dépôt" placeholder="Chercher un dépôt…" value={query} onChange={setQuery} />
           </div>
-          {found.length > 0 ? (
+          {!github ? (
+            <Skeleton rows={5} />
+          ) : found.length > 0 ? (
             <div className="opts repos">
               {found.map((item) => {
                 const chosen = draft.repository?.id === item.id;
@@ -121,9 +123,9 @@ export function RepositoryStep({
           <div className="between wrap below">
             <p className="hint">
               Seuls les dépôts où l'application GitHub du Royaume est installée apparaissent ici.
-              {!account.complete && " Tu en as trop pour tous les afficher."}
+              {account && !account.complete && " Tu en as trop pour tous les afficher."}
             </p>
-            <button type="button" className="btn sm ghost" disabled={busy} onClick={connect}>
+            <button type="button" className="btn sm ghost" disabled={busy || !github} onClick={connect}>
               <Icon name="refresh" />
               Actualiser la liste
             </button>

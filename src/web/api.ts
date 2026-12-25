@@ -106,6 +106,13 @@ export const logout = () => send("POST", "/api/auth/logout");
 export const updateMember = (id: string, change: MemberChange) =>
   send<{ member: MemberSummary }>("PATCH", `/api/members/${id}`, change).then((body) => body.member);
 
+/** Adresses des lectures gardées en mémoire. */
+export const KEYS = {
+  github: "github",
+  activity: (outcome: string) => `activity:${outcome}`,
+  project: (id: string) => `project:${id}`,
+};
+
 export interface Github {
   account: GithubAccount | null;
   repositories: Repository[];

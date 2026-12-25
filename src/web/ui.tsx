@@ -188,6 +188,15 @@ export const AgentCard = ({ children }: { children: string }) => (
   </section>
 );
 
+/** Emplacement d'une liste qui arrive : la page garde sa forme en attendant. */
+export const Skeleton = ({ rows }: { rows: number }) => (
+  <div className="skeleton" aria-hidden="true">
+    {Array.from({ length: rows }, (_, row) => `ligne-${row}`).map((row) => (
+      <i key={row} />
+    ))}
+  </div>
+);
+
 /** `page` : l'avis tient lieu de page entière, son titre est donc celui de la page. */
 export const Notice = ({ title, page, children }: { title: string; page?: boolean; children?: ReactNode }) => (
   <div className="card empty">

@@ -1,4 +1,4 @@
-import { findMember, type Member } from "./members";
+import { type Member, type MemberRow, SELECT_MEMBER, toMember } from "./members";
 
 /**
  * Une session dure 24 heures, sans prolongation. À la reconnexion, Discord confirme que la personne est
@@ -45,13 +45,17 @@ export async function readSession(
   token: string | null,
 ): Promise<Session | null> {
   if (!token) return null;
+  // Une seule requête : elle précède toutes les autres, à chaque demande.
   const row = await db
-    .prepare("SELECT member_id, csrf_token FROM sessions WHERE token_hash = ? AND expires_at > ?")
+    .prepare(
+      `SELECT found.*, s.csrf_token FROM sessions s JOIN (${SELECT_MEMBER}) found ON found.id = s.member_id
+       WHERE s.token_hash = ? AND s.expires_at > ?`,
+    )
     .bind(await sha256(token), Date.now())
-    .first<{ member_id: string; csrf_token: string }>();
+    .first<MemberRow & { csrf_token: string }>();
   if (!row) return null;
-  const member = await findMember(db, founders, row.member_id);
-  return member && !member.suspended ? { member, csrfToken: row.csrf_token } : null;
+  const member = toMember(row, founders);
+  return member.suspended ? null : { member, csrfToken: row.csrf_token };
 }
 
 export async function closeSession(db: D1Database, token: string): Promise<void> {
