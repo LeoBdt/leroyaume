@@ -1,11 +1,22 @@
 import type { Activity } from "../core/audit";
+import type { Detection } from "../core/detect";
 import type { GithubAccount, Repository } from "../core/github";
 import type { Member, MemberChange } from "../core/members";
 import type { TeamRole } from "../core/project-rules";
 import type { Project, ProjectDetails, ProjectInput, TeamMember } from "../core/projects";
 import type { RefusalCode } from "../core/refusal";
 
-export type { Activity, Member, MemberChange, Project, ProjectDetails, ProjectInput, TeamMember };
+export type {
+  Activity,
+  Detection,
+  Member,
+  MemberChange,
+  Project,
+  ProjectDetails,
+  ProjectInput,
+  Repository,
+  TeamMember,
+};
 
 /** Ce que l'on voit d'un autre membre quand on ne gère pas les droits. */
 export type MemberSummary = Omit<Member, "overrides" | "permissions" | "projectLimit" | "suspendedBy" | "revision"> &
@@ -27,6 +38,7 @@ const MESSAGES: Partial<Record<RefusalCode | string, string>> = {
   subdomain_taken: "Cette adresse est déjà prise.",
   subdomain_reserved: "Cette adresse est réservée par le Royaume.",
   repository_unavailable: "Tu ne peux lier qu'un dépôt de ta liste GitHub. Actualise-la, puis recommence.",
+  github_unavailable: "GitHub ne répond pas comme prévu. Réessaie dans un instant.",
   invalid: "Une des valeurs n'est pas acceptée. Vérifie ta saisie.",
   conflict: "Cette fiche vient d'être modifiée par quelqu'un d'autre. Recharge la page, puis recommence.",
   too_many: "Trop de modifications d'affilée. Attends une minute.",
@@ -92,6 +104,8 @@ export interface Github {
   installUrl: string;
 }
 export const fetchGithub = () => request<Github>("/api/github");
+export const inspectRepository = (id: number) =>
+  request<{ detection: Detection }>(`/api/github/repositories/${id}`).then((body) => body.detection);
 export const disconnectGithub = () => send("DELETE", "/api/github");
 /** Quitte le site pour GitHub, qui ramène à la page en cours. */
 export const connectGithub = () =>

@@ -1,8 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { type Project, updateProject } from "../api";
 import { addressOf, DOMAIN } from "../labels";
-import { subdomainMessage } from "../ProjectForm";
-import { normalize } from "../search";
+import { SUBDOMAIN_MAX, subdomainMessage, suggestSubdomain } from "../subdomain";
 import { CardHead, Confirm, CopyButton, Empty, Field, Icon, Pill } from "../ui";
 import type { Context } from "./context";
 
@@ -14,12 +13,6 @@ const USES = [
   ],
   ["Tableau de bord", "Une page de réglages ou de statistiques à ouvrir dans un navigateur."],
 ];
-
-const suggested = (name: string) =>
-  normalize(name)
-    .replace(/[^a-z0-9]+/g, "-")
-    .slice(0, 32)
-    .replace(/^-+|-+$/g, "");
 
 export function ReleaseAddress({
   project,
@@ -47,7 +40,7 @@ export function ReleaseAddress({
 }
 
 function AddressForm({ details: { project }, projects, busy, act }: Context) {
-  const [value, setValue] = useState(project.subdomain ?? suggested(project.name));
+  const [value, setValue] = useState(project.subdomain ?? suggestSubdomain(project.name));
   const [removing, setRemoving] = useState(false);
   const locked = busy || !project.access.manage;
   const problem = value ? subdomainMessage(value, projects, project.id) : "Indique un sous-domaine.";
@@ -71,7 +64,7 @@ function AddressForm({ details: { project }, projects, busy, act }: Context) {
                 {...field}
                 className="inp mono"
                 value={value}
-                maxLength={32}
+                maxLength={SUBDOMAIN_MAX}
                 disabled={locked}
                 autoComplete="off"
                 autoCapitalize="none"

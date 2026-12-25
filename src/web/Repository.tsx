@@ -17,7 +17,7 @@ function readResult(): string | null {
   return result === null ? null : (RESULTS[result] ?? null);
 }
 
-function useGithub() {
+export function useGithub() {
   const [github, setGithub] = useState<Github | null>(null);
   const [error, setError] = useState(readResult);
   const [busy, setBusy] = useState(false);
@@ -50,7 +50,7 @@ function useGithub() {
 
 const plural = (count: number) => (count > 1 ? `${count} dépôts` : `${count} dépôt`);
 
-function InstallHelp({ url, onClose }: { url: string; onClose: () => void }) {
+export function InstallHelp({ url, onClose }: { url: string; onClose: () => void }) {
   return (
     <Confirm
       title="Mon dépôt n'apparaît pas"
@@ -70,6 +70,18 @@ function InstallHelp({ url, onClose }: { url: string; onClose: () => void }) {
     </Confirm>
   );
 }
+
+/** Prévient quand l'application a été autorisée partout, alors qu'un seul dépôt suffit. */
+export const ScopeWarning = ({ github }: { github: Github }) =>
+  github.account?.allRepositories && !github.account.expired ? (
+    <p className="banner flex wrap">
+      <Icon name="key" />
+      Le Royaume peut lire tous tes dépôts.
+      <a className="link" href={github.installUrl} target="_blank" rel="noreferrer">
+        Limiter à certains
+      </a>
+    </p>
+  ) : null;
 
 export function RepositoryField(props: {
   label: string;
@@ -143,6 +155,7 @@ export function GithubCard() {
       )}
       {github && (
         <>
+          <ScopeWarning github={github} />
           <p className="soft para">
             {!account
               ? "Relie ton compte pour choisir les dépôts à mettre en ligne."
