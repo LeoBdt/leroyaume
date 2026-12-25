@@ -13,13 +13,13 @@
     "typecheck": "cf workers types && tsc",
     "lint": "biome check",
     "format": "biome check --write",
-    "test": "vitest run && node --test test/node/check-secrets.mjs",
+    "test": "vitest run && node --test \"test/node/*.mjs\"",
     "check": "pnpm secrets && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "db:migrate:local": "cf d1 migrations apply $(node -p \"require('./databases.json').local.id\") --local",
     "db:migrate:preprod": "cf d1 migrations apply $(node -p \"require('./databases.json').preprod.id\")",
     "db:migrate:production": "cf d1 migrations apply $(node -p \"require('./databases.json').production.id\")",
-    "deploy:preprod": "cf deploy --mode preprod",
-    "deploy:production": "cf deploy --mode production",
+    "deploy:preprod": "node scripts/deploy.mjs preprod",
+    "deploy:production": "node scripts/deploy.mjs production",
     "secrets": "node scripts/check-secrets.mjs"
   },
   "dependencies": {

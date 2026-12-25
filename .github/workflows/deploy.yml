@@ -1,39 +1,29 @@
 name: Mise en ligne
 
-# Préproduction : à chaque fusion dans main. Production : à la main, après approbation
-# (environnement GitHub « production » avec relecteurs obligatoires).
+# À chaque push sur main : contrôles, puis préproduction, puis production. Chaque étape doit réussir pour
+# que la suivante commence. Une version n'est ouverte au public qu'après avoir été contrôlée en ligne.
 on:
   push:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      cible:
-        description: Environnement à mettre en ligne
-        type: choice
-        options: [preprod, production]
-        default: preprod
 
 permissions:
   contents: read
 
-# Jamais deux mises en ligne du même environnement en même temps, et on n'interrompt pas celle en cours.
+# Une seule mise en ligne à la fois, et on n'interrompt jamais celle en cours.
 concurrency:
-  group: deploy-${{ inputs.cible || 'preprod' }}
+  group: deploy
   cancel-in-progress: false
 
 jobs:
+  checks:
+    name: Contrôles
+    uses: ./.github/workflows/ci.yml
+
   deploy:
-    name: Mettre en ligne (${{ inputs.cible || 'preprod' }})
-    # Interrupteur : la mise en ligne ne tourne que si la variable de dépôt DEPLOY_ENABLED vaut « true ».
-    if: vars.DEPLOY_ENABLED == 'true'
+    name: Préproduction puis production
+    needs: checks
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # Le jeton Cloudflare est un secret de cet environnement GitHub, pas du dépôt.
-    environment: ${{ inputs.cible || 'preprod' }}
-    env:
-      CIBLE: ${{ inputs.cible || 'preprod' }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,7 +34,14 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      # La base d'abord : une migration doit rester compatible avec le code déjà en ligne.
-      - run: pnpm "db:migrate:$CIBLE"
-      - run: pnpm "deploy:$CIBLE"
+      # Les secrets ne sont donnés qu'aux deux étapes qui en ont besoin.
+      - name: Préproduction
+        run: pnpm run deploy:preprod
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Production
+        run: pnpm run deploy:production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

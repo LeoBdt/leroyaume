@@ -95,8 +95,9 @@ alignements, les tailles de texte et les débordements. Les trois doivent rester
 ## Mise en ligne
 
 - Un push sur `main` déclenche la mise en ligne sur Cloudflare Workers, après tous les contrôles.
-- Une mise à jour ratée ne doit pas faire tomber le site : la préproduction passe d'abord, l'état du site
-  est vérifié après chaque mise en ligne, et un échec ramène à la version précédente.
+- Une mise à jour ratée ne doit pas faire tomber le site : une version est contrôlée en ligne sans visiteurs
+  avant d'être publiée, d'abord en préproduction, puis en production. Un échec garde ou remet la précédente.
+  On ne publie jamais en contournant `scripts/deploy.mjs`.
 - Aucune interruption pendant une mise à jour : une migration de base reste compatible avec la version du
   code qui tourne encore, et un changement cassant se fait en deux mises en ligne.
 - Chaque flux d'intégration continue et chaque test est expliqué dans la documentation du dépôt.

@@ -9,7 +9,7 @@ describe("état du site", () => {
   it("répond que le site et la base fonctionnent", async () => {
     const response = await call("/api/health");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, environment: "test", migrations: 1 });
+    expect(await response.json()).toEqual({ ok: true, environment: "test", version: env.VERSION.id, migrations: 1 });
     expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 

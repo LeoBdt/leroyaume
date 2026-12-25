@@ -29,7 +29,7 @@ Rien ne touche Cloudflare en développement ni en test : la base et le Worker so
 | `src/web/`      | Interface React.                                                                         |
 | `src/worker.ts` | Point d'entrée du Worker.                                                                |
 | `migrations/`   | Schéma de la base, un fichier SQL numéroté par changement.                               |
-| `scripts/`      | Outils du dépôt, dont le détecteur de secrets.                                           |
+| `scripts/`      | Outils du dépôt, détecteur de secrets et mise en ligne.                                  |
 | `test/`         | Tests automatiques.                                                                      |
 | `maquette/`     | Référence visuelle de l'interface, à ouvrir dans un navigateur.                          |
 
@@ -37,26 +37,33 @@ Rien ne touche Cloudflare en développement ni en test : la base et le Worker so
 
 `pnpm check` lance tous les contrôles, dans cet ordre :
 
-| Commande         | Ce qu'elle vérifie                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------ |
-| `pnpm secrets`   | Aucun fichier ne ressemble à un secret : clé privée, jeton, webhook, fichier `.env`.             |
-| `pnpm lint`      | Style et erreurs courantes (Biome). `pnpm format` corrige ce qui peut l'être.                    |
-| `pnpm typecheck` | Les types TypeScript, y compris ceux de la configuration Cloudflare.                             |
-| `pnpm test`      | Le Worker, dans le moteur de Cloudflare avec une base vide migrée, puis le détecteur de secrets. |
-| `pnpm build`     | Le site se construit.                                                                            |
+| Commande         | Ce qu'elle vérifie                                                                                                   |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `pnpm secrets`   | Aucun fichier ne ressemble à un secret : clé privée, jeton, webhook, fichier `.env`.                                 |
+| `pnpm lint`      | Style et erreurs courantes (Biome). `pnpm format` corrige ce qui peut l'être.                                        |
+| `pnpm typecheck` | Les types TypeScript, y compris ceux de la configuration Cloudflare.                                                 |
+| `pnpm test`      | Le Worker, dans le moteur de Cloudflare avec une base vide migrée, puis le détecteur de secrets et la mise en ligne. |
+| `pnpm build`     | Le site se construit.                                                                                                |
 
 Les tests du Worker couvrent l'état du site, les en-têtes de sécurité, le passage en HTTPS, le refus des requêtes venues d'une
 autre origine et le journal d'audit.
 
 ## Intégration continue
 
-| Flux              | Déclenchement                                | Rôle                                                                         |
-| ----------------- | -------------------------------------------- | ---------------------------------------------------------------------------- |
-| **Contrôles**     | Chaque PR et chaque push sur `main`          | Lance les contrôles ci-dessus. N'a accès à aucun secret.                     |
-| **Mise en ligne** | Push sur `main`, ou à la main depuis Actions | Relance les contrôles, applique les migrations, puis met en ligne le Worker. |
+| Flux              | Déclenchement   | Rôle                                                     |
+| ----------------- | --------------- | -------------------------------------------------------- |
+| **Contrôles**     | Chaque PR       | Lance les contrôles ci-dessus. N'a accès à aucun secret. |
+| **Mise en ligne** | Push sur `main` | Relance les contrôles, puis publie le site.              |
 
-Un push met à jour la préproduction ; la production se choisit au lancement manuel. Le détail de chaque
-exécution est dans l'onglet Actions.
+La mise en ligne passe par la préproduction, puis la production. Pour chacune, `scripts/deploy.mjs` :
+
+1. applique les migrations de la base ;
+2. installe la nouvelle version à côté de l'ancienne, sans aucun visiteur, et la contrôle en ligne ;
+3. l'ouvre au public seulement si elle répond bien : base, page d'accueil, interface et protections ;
+4. contrôle le site public, et remet la version précédente en cas d'échec.
+
+Si la préproduction échoue, la production n'est pas touchée. Le détail de chaque exécution est dans
+l'onglet [Actions](https://github.com/LeoBdt/leroyaume/actions).
 
 ## Contribuer
 

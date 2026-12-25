@@ -33,6 +33,8 @@ export default defineConfig(({ mode }) => {
         ENVIRONMENT: bindings.text(local ? mode : target),
         DB: bindings.d1(DATABASES[local ? "local" : target]),
         ASSETS: bindings.assets(),
+        // Identifie la version qui répond : la mise en ligne vérifie que c'est la bonne.
+        VERSION: bindings.versionMetadata(),
       },
     },
   };

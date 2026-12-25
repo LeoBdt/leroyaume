@@ -1,17 +1,13 @@
 name: Contrôles
 
+# Lancés sur chaque PR, et par le flux « Mise en ligne » avant de publier.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 
 # Lecture seule : ce flux ne publie rien et n'a accès à aucun secret.
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   check:

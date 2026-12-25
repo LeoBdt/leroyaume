@@ -16,7 +16,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === "/api/health") {
     if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405);
-    const health = await readHealth(env.DB, env.ENVIRONMENT);
+    const health = await readHealth(env.DB, env.ENVIRONMENT, env.VERSION.id);
     return json(health, health.ok ? 200 : 503);
   }
   return json({ error: "not_found" }, 404);
