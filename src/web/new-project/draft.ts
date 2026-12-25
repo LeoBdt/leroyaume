@@ -1,6 +1,7 @@
 import type { Program } from "../../core/detect";
 import { cleanText, DESCRIPTION_MAX, type Kind, NAME_MAX } from "../../core/project-rules";
 import type { Detection, NewProjectInput, Project, Repository } from "../api";
+import type { IconChoice } from "../icon";
 import {
   hasProblem,
   newService,
@@ -24,6 +25,9 @@ export interface Draft {
   name: string;
   description: string;
   private: boolean;
+  /** Images trouvées dans le dépôt, et celle qui est choisie. */
+  icons: readonly string[];
+  icon: IconChoice | null;
 }
 
 /** Changer de type, en gardant ce que montre le dépôt : un site peut avoir son propre serveur. */
@@ -40,6 +44,8 @@ export const emptyDraft = (): Draft => ({
   name: "",
   description: "",
   private: false,
+  icons: [],
+  icon: null,
 });
 
 const shortName = (repository: Repository) => repository.name.split("/")[1] ?? "";

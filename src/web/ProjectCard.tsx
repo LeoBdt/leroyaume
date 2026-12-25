@@ -35,7 +35,7 @@ export function StatusPill({ project }: { project: Pick<Project, "id"> }) {
   return <Pill tone={status === "never" ? "off" : status}>{STATUSES[status].name}</Pill>;
 }
 
-type Shown = Pick<Project, "id" | "name" | "description" | "services" | "private" | "ownerName">;
+type Shown = Pick<Project, "id" | "name" | "description" | "services" | "private" | "ownerId" | "ownerName" | "icon">;
 
 /** Une fiche dans la grille. Sans date, elle sert d'aperçu pendant la création. */
 export function ProjectCard({
@@ -53,7 +53,7 @@ export function ProjectCard({
   return (
     <article className="card project">
       <div className="cell">
-        <ProjectIcon id={project.id} name={project.name} />
+        <ProjectIcon id={project.id} name={project.name} icon={project.icon} />
         <div className="t">
           <h2 className="name">
             {linked ? (
@@ -81,7 +81,7 @@ export function ProjectCard({
         {foot ?? (
           <>
             <span className="flex">
-              <Avatar name={project.ownerName} />
+              <Avatar id={project.ownerId} name={project.ownerName} />
               {project.ownerName}
             </span>
             {updatedAt !== undefined && <span>{formatAgo(updatedAt)}</span>}

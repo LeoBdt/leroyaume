@@ -20,7 +20,7 @@ import { isProjectTab, PROJECT_TABS, ProjectPage } from "./ProjectPage";
 import { Projects } from "./Projects";
 import { navigate, usePath } from "./router";
 import { Shell } from "./Shell";
-import { Notice } from "./ui";
+import { Faces, Notice } from "./ui";
 
 type State =
   | { kind: "loading" }
@@ -76,28 +76,48 @@ export function App() {
     );
   }
 
-  const { me, members, projects } = state;
+  return (
+    <Faces value={new Map(state.members.flatMap(({ id, avatar }) => (avatar ? [[id, avatar] as const] : [])))}>
+      <Pages
+        {...state}
+        path={path}
+        onProjects={reloadProjects}
+        onMember={(updated) =>
+          setState({ ...state, members: state.members.map((other) => (other.id === updated.id ? updated : other)) })
+        }
+      />
+    </Faces>
+  );
+}
+
+function Pages(props: {
+  me: Member;
+  members: MemberSummary[];
+  projects: Project[];
+  path: string;
+  onProjects: () => Promise<void>;
+  onMember: (updated: MemberSummary) => void;
+}) {
+  const { me, members, projects, path, onProjects } = props;
   const shell = { me, members, projects };
   const id = path.match(/^\/membres\/(\d+)$/)?.[1];
   const member = members.find((candidate) => candidate.id === id);
 
   if (member) {
-    const replace = (updated: MemberSummary) =>
-      setState({ ...state, members: members.map((other) => (other.id === updated.id ? updated : other)) });
     return (
       <Shell
         {...shell}
         section="membres"
         crumbs={[{ label: "Membres", href: "/membres" }, { label: member.displayName }]}
       >
-        <MemberPage key={member.id} member={member} me={me} projects={projects} onUpdated={replace} />
+        <MemberPage key={member.id} member={member} me={me} projects={projects} onUpdated={props.onMember} />
       </Shell>
     );
   }
   if (path === "/projets" || path === "/") {
     return (
       <Shell {...shell} section="projets" crumbs={[{ label: "Projets" }]}>
-        <Projects projects={projects} me={me} onChanged={reloadProjects} />
+        <Projects projects={projects} me={me} onChanged={onProjects} />
       </Shell>
     );
   }
@@ -108,7 +128,7 @@ export function App() {
         section="projets"
         crumbs={[{ label: "Projets", href: "/projets" }, { label: "Nouveau projet" }]}
       >
-        <NewProject projects={projects} me={me} onChanged={reloadProjects} />
+        <NewProject projects={projects} me={me} onChanged={onProjects} />
       </Shell>
     );
   }
@@ -133,7 +153,7 @@ export function App() {
           me={me}
           members={members}
           projects={projects}
-          onChanged={reloadProjects}
+          onChanged={onProjects}
         />
       </Shell>
     );

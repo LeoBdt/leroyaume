@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { connectGithub, disconnectGithub, fetchGithub, type Github, KEYS } from "./api";
 import { arrive, lastKnown, refresh } from "./cache";
 import { formatAgo } from "./labels";
-import { CardHead, Confirm, Field, Icon, Skeleton } from "./ui";
+import { CardHead, Confirm, Field, Icon, Loading } from "./ui";
 
 /** Compte GitHub de la personne connectée, et choix d'un dépôt. */
 
@@ -154,7 +154,7 @@ export function GithubCard() {
           {error}
         </p>
       )}
-      {!github && !error && <Skeleton rows={1} />}
+      {!github && !error && <Loading />}
       {github && (
         <>
           <ScopeWarning github={github} />

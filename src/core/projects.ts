@@ -38,6 +38,8 @@ export interface Project {
   id: string;
   name: string;
   description: string;
+  /** Version de son icône, ou `null` : ses initiales en tiennent lieu. */
+  icon: string | null;
   /** Au moins un, le principal en premier. */
   services: [Service, ...Service[]];
   private: boolean;
@@ -81,6 +83,7 @@ interface Row {
   name: string;
   description: string;
   services: string;
+  icon: string | null;
   repository: string | null;
   private: number;
   owner_id: string;
@@ -97,6 +100,7 @@ interface Row {
 }
 
 const SELECT = `SELECT p.*, o.display_name AS owner_name, ${SELECT_SERVICES} AS services,
+    (SELECT i.version FROM project_icons i WHERE i.project_id = p.id) AS icon,
     (SELECT t.role FROM project_members t WHERE t.project_id = p.id AND t.member_id = ?1) AS team_role
   FROM projects p JOIN members o ON o.id = p.owner_id`;
 
@@ -116,6 +120,7 @@ function toProject(row: Row, viewer: Member): Project {
     id: row.id,
     name: row.name,
     description: row.description,
+    icon: row.icon,
     services: readServices(row.services, access.details),
     private: row.private === 1,
     ownerId: row.owner_id,

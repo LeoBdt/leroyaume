@@ -1,3 +1,4 @@
+import { avatarPath } from "./avatars";
 import type { Profile } from "./members";
 import { sha256 } from "./sessions";
 
@@ -62,15 +63,21 @@ export async function identify(
     });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`discord_member_${response.status}`);
-    const { nick, user } = (await response.json()) as {
+    const { nick, avatar, user } = (await response.json()) as {
       nick?: unknown;
-      user?: { id?: unknown; username?: unknown; global_name?: unknown };
+      avatar?: unknown;
+      user?: { id?: unknown; username?: unknown; global_name?: unknown; avatar?: unknown };
     };
     const username = text(user?.username);
     if (typeof user?.id !== "string" || !/^\d{5,25}$/.test(user.id) || !username) {
       throw new Error("discord_member_shape");
     }
-    return { id: user.id, username, displayName: text(nick) ?? text(user.global_name) ?? username };
+    return {
+      id: user.id,
+      username,
+      displayName: text(nick) ?? text(user.global_name) ?? username,
+      avatar: avatarPath(app.guildId, user.id, avatar, user.avatar),
+    };
   } finally {
     await fetch(`${API}/oauth2/token/revoke`, form({ token, token_type_hint: "access_token" })).catch(() => {});
   }

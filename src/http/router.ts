@@ -1,7 +1,9 @@
 import { type ActivityQuery, listActivity } from "../core/audit";
+import { readAvatar } from "../core/avatars";
 import { disconnectGithub, readGithub } from "../core/github";
-import { inspectRepository } from "../core/github-app";
+import { inspectRepository, readRepositoryIcon } from "../core/github-app";
 import { readHealth } from "../core/health";
+import { MAX_ICON_BYTES, parseIcon, readIcon, removeIcon, setIcon } from "../core/icons";
 import { listMembers, type Member, parseMemberChange, updateMember } from "../core/members";
 import type { Permission } from "../core/permissions";
 import { addService, removeService, updateService } from "../core/project-services";
@@ -60,6 +62,16 @@ export function json(body: unknown, status = 200, headers: Record<string, string
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers },
   });
+}
+
+/** Une image. L'adresse change avec elle, donc le navigateur la garde, mais jamais un cache partagé. */
+const picture = (body: BodyInit, type: string, seconds = 7 * 24 * 60 * 60): Response =>
+  new Response(body, { headers: { "Content-Type": type, "Cache-Control": `private, max-age=${seconds}` } });
+
+async function readImage(request: Request): Promise<Uint8Array> {
+  // La taille annoncée évite de lire un envoi démesuré, la taille reçue fait foi.
+  if (Number(request.headers.get("Content-Length") ?? 0) > MAX_ICON_BYTES) throw new Refusal("invalid");
+  return parseIcon(new Uint8Array(await request.arrayBuffer()));
 }
 
 async function readJson(request: Request): Promise<unknown> {
@@ -147,6 +159,11 @@ async function handleProjects(request: Request, env: Env, route: string, member:
       return purgeProject(db, member, id, confirm).then(done);
     }
   }
+  if (rest === "/icon") {
+    if (method === "GET") return picture(await readIcon(db, member, id), "image/png");
+    if (method === "PUT") return setIcon(db, member, id, await readImage(request)).then(done);
+    if (method === "DELETE") return removeIcon(db, member, id).then(done);
+  }
   if (rest === "/services" && method === "POST") {
     return json({ project: await addService(db, member, id, parseServiceInput(await readJson(request))) }, 201);
   }
@@ -173,11 +190,16 @@ async function handleGithub(request: Request, env: Env, route: string, member: M
   if (route === "GET /api/github") {
     return json({ ...(await readGithub(env.DB, member)), installUrl: env.GITHUB_INSTALL_URL });
   }
-  const inspected = route.match(/^GET \/api\/github\/repositories\/([1-9]\d{0,14})$/)?.[1];
+  const [, inspected, icon] = route.match(/^GET \/api\/github\/repositories\/([1-9]\d{0,14})(\/icon)?$/) ?? [];
   if (inspected) {
     // Chaque lecture appelle GitHub plusieurs fois.
     if (!(await env.CHANGE_LIMIT.limit({ key: `inspect:${member.id}` })).success) throw new Refusal("too_many");
     const key = { clientId: env.GITHUB_CLIENT_ID, privateKey: env.GITHUB_PRIVATE_KEY };
+    if (icon) {
+      const path = new URL(request.url).searchParams.get("path") ?? "";
+      const { type, image } = await readRepositoryIcon(env.DB, key, member, Number(inspected), path);
+      return picture(image, type, 10 * 60);
+    }
     return json({ detection: await inspectRepository(env.DB, key, member, Number(inspected)) });
   }
   if (route === "GET /api/github/callback") return finishGithub(request, env, member);
@@ -204,6 +226,8 @@ async function handlePrivate(request: Request, env: Env, route: string, session:
     requirePermission(session, "activity.view");
     return json({ activity: await listActivity(env.DB, readActivityQuery(request, member)) });
   }
+  const face = route.match(/^GET \/api\/members\/(\d{5,25})\/avatar$/)?.[1];
+  if (face) return picture(await readAvatar(env.DB, face), "image/webp");
   const target = route.match(/^PATCH \/api\/members\/(\d{5,25})$/)?.[1];
   if (target) {
     const change = parseMemberChange(await readJson(request));

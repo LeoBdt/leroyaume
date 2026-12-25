@@ -2,13 +2,14 @@ import { useState } from "react";
 import { DESCRIPTION_MAX, KINDS, MAX_SERVICES, NAME_MAX } from "../../core/project-rules";
 import type { Project, Repository } from "../api";
 import { HOSTS, type HostId, suggestHost } from "../deployment";
+import { IconPicker } from "../IconPicker";
 import { DOMAIN, KIND_LABELS } from "../labels";
 import { InstallHelp, ScopeWarning, type useGithub } from "../Repository";
 import { normalize } from "../search";
 import { newService, type ServiceDraft, typeLine } from "../services/draft";
 import { ServiceRow } from "../services/ServiceRow";
 import { SUBDOMAIN_MAX, suggestSubdomain } from "../subdomain";
-import { CardHead, Empty, Field, Icon, Pill, Search, Skeleton, Switch, Tag } from "../ui";
+import { CardHead, Empty, Field, Icon, Loading, Pill, Search, Switch, Tag } from "../ui";
 import { chooseKind, type Draft, keptServices, type Problems } from "./draft";
 
 export interface StepProps {
@@ -86,7 +87,7 @@ export function RepositoryStep({
             <Search label="Chercher un dépôt" placeholder="Chercher un dépôt…" value={query} onChange={setQuery} />
           </div>
           {!github ? (
-            <Skeleton rows={5} />
+            <Loading />
           ) : found.length > 0 ? (
             <div className="opts repos">
               {found.map((item) => {
@@ -356,6 +357,16 @@ export function NameStep({ draft, problems, onChange }: StepProps) {
             />
           )}
         </Field>
+        <div>
+          <p className="legend">Icône</p>
+          <IconPicker
+            project={{ id: "", name: draft.name }}
+            repository={draft.repository?.id ?? null}
+            found={draft.icons}
+            value={draft.icon}
+            onChange={(icon) => onChange({ icon })}
+          />
+        </div>
         {!single ? null : service.reachable ? (
           <>
             <Field

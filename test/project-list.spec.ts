@@ -8,6 +8,7 @@ const project = (change: Partial<Project>): Project => ({
   id: "0000000000000001",
   name: "Projet",
   description: "",
+  icon: null,
   services: [service()],
   private: false,
   ownerId: "1",

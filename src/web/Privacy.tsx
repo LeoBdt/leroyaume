@@ -5,18 +5,18 @@ import { Logo } from "./ui";
 /** Page publique. Elle décrit ce que fait le code : toute nouvelle donnée gardée s'y ajoute. */
 const FACTS: [string, string][] = [
   ["Mot de passe", "Jamais demandé. La connexion se fait sur discord.com."],
-  ["Reçu de Discord", "Ton identifiant, ton pseudo, ton nom affiché et ta présence sur le serveur."],
+  ["Reçu de Discord", "Ton identifiant, ton pseudo, ton nom affiché, ta photo et ta présence sur le serveur."],
   [
     "Reçu de GitHub, si tu le relies",
     "Ton identifiant, ton pseudo et la liste des dépôts choisis. L'accès est rendu aussitôt la liste lue.",
   ],
   [
     "Gardé par le site",
-    "Ton identifiant, tes noms, tes droits, tes dates de connexion, ta liste de dépôts GitHub, tes projets et le journal de tes actions.",
+    "Ton identifiant, tes noms, l'adresse de ta photo Discord, tes droits, tes dates de connexion, ta liste de dépôts GitHub, tes projets et le journal de tes actions.",
   ],
   [
     "Visible par",
-    "Les membres pour tes noms, ton rôle et tes dates de connexion. Les responsables du site pour le reste.",
+    "Les membres pour tes noms, ta photo, ton rôle et tes dates de connexion. Les responsables du site pour le reste.",
   ],
   ["Cookies", "Un pour la connexion, un pour ta session de 24 heures. Ni publicité, ni mesure d'audience."],
   ["Hébergement", "Cloudflare, qui traite ton adresse IP pour servir et protéger le site."],

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { createProject, inspectRepository, type Member, type Project, type Repository } from "./api";
+import { createProject, inspectRepository, type Member, type Project, type Repository, setIcon } from "./api";
+import { toPng } from "./icon";
 import { DOMAIN } from "./labels";
 import {
   type Draft,
@@ -156,7 +157,12 @@ export function NewProject({
       const detection = await inspectRepository(repository.id);
       // Un autre dépôt a pu être choisi pendant la lecture.
       if (latest.current !== repository.id) return;
-      setDraft((current) => withDetection(current, detection));
+      const [icon] = detection.icons;
+      setDraft((current) => ({
+        ...withDetection(current, detection),
+        icons: detection.icons,
+        icon: icon ? { from: "repository", repository: repository.id, path: icon } : null,
+      }));
     } catch (failure) {
       if (latest.current !== repository.id) return;
       setError(`${(failure as Error).message} Tu peux continuer et choisir le type toi-même.`);
@@ -168,6 +174,14 @@ export function NewProject({
     setError(null);
     try {
       const project = await createProject(toInput(draft));
+      // Le projet existe déjà : sans son icône, il garde ses initiales, et elle se choisit dans Réglages.
+      if (draft.icon)
+        await toPng(draft.icon)
+          .then(
+            (image) => setIcon(project.id, image),
+            () => {},
+          )
+          .catch(() => {});
       await onChanged();
       navigate(`/projets/${project.id}`, true);
     } catch (failure) {

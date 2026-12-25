@@ -69,7 +69,7 @@ export function Team({ details, me, members, busy, act }: Context) {
                 <tr key={person.id}>
                   <td>
                     <div className="cell">
-                      <Avatar name={person.displayName} />
+                      <Avatar id={person.id} name={person.displayName} />
                       <span className="t">
                         <Link href={`/membres/${person.id}`}>{person.displayName}</Link>
                         {person.id === me.id && <span className="soft"> (toi)</span>}
@@ -159,7 +159,7 @@ export function Team({ details, me, members, busy, act }: Context) {
         <ul className="rows">
           {details.activity.map((entry) => (
             <li key={entry.id}>
-              <Avatar name={entry.actorName ?? "?"} />
+              <Avatar id={entry.actorId} name={entry.actorName ?? "?"} />
               <div className="t">
                 {describeActivity(entry, members, true).what}
                 <small>

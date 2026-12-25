@@ -77,6 +77,8 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
   suppression restent communes au projet. Avec un seul service, l'interface n'en parle pas.
 - La détection (`src/core/detect.ts`) propose les services d'après les fichiers du dépôt, et la personne décide. Une
   nouvelle organisation de dépôt s'ajoute avec son cas dans `test/detect.spec.ts`.
+- L'icône d'un projet vient de son dépôt, d'un envoi, ou de ses initiales. Le navigateur la redessine en PNG carré
+  avant l'envoi, et le serveur refuse tout autre format : un SVG peut contenir du code.
 - Un projet supprimé reste 7 jours dans la corbeille, avec son adresse bloquée, et compte dans la limite.
   L'effacer avant demande d'écrire son nom.
 - Un dépôt n'est rattaché à un projet que par quelqu'un qui peut y écrire, prouvé par sa liste GitHub de moins de
@@ -94,6 +96,11 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
   défaut d'une bibliothèque.
 - Textes de l'interface en français, à la deuxième personne du singulier, verbes d'action sur les
   boutons. Thèmes clair et sombre, navigation au clavier, focus visible, `prefers-reduced-motion`.
+
+- Le téléphone a ses propres écrans quand la disposition doit changer, et pas seulement ceux de l'ordinateur en plus
+  étroit. Un nouvel écran est conçu et vérifié pour les deux en même temps ; les données et les règles restent communes.
+- Une page se dessine sans attendre le serveur. Aucun bloc gris pendant un chargement : rien d'abord, puis
+  « Chargement… » après une seconde.
 
 ### Mise en page (règles strictes)
 

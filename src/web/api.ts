@@ -1,6 +1,6 @@
 import type { Activity } from "../core/audit";
-import type { Detection } from "../core/detect";
 import type { GithubAccount, Repository } from "../core/github";
+import type { Inspection as Detection } from "../core/github-app";
 import type { Member, MemberChange } from "../core/members";
 import type { TeamRole } from "../core/project-rules";
 import type { NewProject, Project, ProjectDetails, ProjectInput, TeamMember } from "../core/projects";
@@ -121,6 +121,8 @@ export interface Github {
 export const fetchGithub = () => request<Github>("/api/github");
 export const inspectRepository = (id: number) =>
   request<{ detection: Detection }>(`/api/github/repositories/${id}`).then((body) => body.detection);
+export const repositoryIconUrl = (id: number, path: string) =>
+  `/api/github/repositories/${id}/icon?path=${encodeURIComponent(path)}`;
 export const disconnectGithub = () => send("DELETE", "/api/github");
 /** Quitte le site pour GitHub, qui ramène à la page en cours. */
 export const connectGithub = () =>
@@ -139,6 +141,13 @@ export const updateService = (id: string, service: string, change: Partial<Servi
   send("PATCH", `/api/projects/${id}/services/${service}`, change);
 export const removeService = (id: string, service: string, confirm: string) =>
   send("DELETE", `/api/projects/${id}/services/${service}`, { confirm });
+export const setIcon = (id: string, image: Blob) =>
+  request(`/api/projects/${id}/icon`, {
+    method: "PUT",
+    headers: { "Content-Type": "image/png", "X-CSRF-Token": csrfToken },
+    body: image,
+  });
+export const removeIcon = (id: string) => send("DELETE", `/api/projects/${id}/icon`);
 export const setTeamRole = (id: string, member: string, role: TeamRole) =>
   send("PUT", `/api/projects/${id}/team/${member}`, { role });
 export const removeFromTeam = (id: string, member: string) => send("DELETE", `/api/projects/${id}/team/${member}`);

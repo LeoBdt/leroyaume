@@ -70,7 +70,7 @@ export function Members({ members, meId }: { members: MemberSummary[]; meId: str
                 <tr key={member.id} className="click" onClick={(event) => openRow(event, member.id)}>
                   <td>
                     <div className="cell">
-                      <Avatar name={member.displayName} />
+                      <Avatar id={member.id} name={member.displayName} />
                       <span className="t">
                         <Link href={`/membres/${member.id}`}>{member.displayName}</Link>
                         {member.id === meId && <span className="soft"> (toi)</span>}
