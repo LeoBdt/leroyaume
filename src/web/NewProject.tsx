@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createProject, inspectRepository, type Member, type Project, type Repository } from "./api";
 import { DOMAIN } from "./labels";
-import { type Draft, EMPTY, ofKind, ofRepository, problemsOf, toInput } from "./new-project/draft";
+import { chooseKind, type Draft, EMPTY, ofRepository, problemsOf, toInput } from "./new-project/draft";
 import { KindStep, NameStep, RecapStep, RepositoryStep, typeLine } from "./new-project/Steps";
 import { useGithub } from "./Repository";
 import { Link, navigate } from "./router";
-import { CardHead, Code, Icon, PageHead } from "./ui";
+import { CardHead, Icon, PageHead } from "./ui";
 
 const STEPS = ["Dépôt", "Type et hébergeur", "Nom et adresse", "Récapitulatif"];
 const LAST = STEPS.length - 1;
@@ -34,14 +34,10 @@ function Stepper({ step, onGo }: { step: number; onGo: (step: number) => void })
   );
 }
 
-/** Le même projet, tel qu'un agent le créerait. */
-function agentCall(draft: Draft, named: boolean): string {
-  const fields = [
-    `"depot": "${draft.repository?.name ?? "toi/ton-depot"}"`,
-    draft.repository && `"type": "${draft.kind}"`,
-    named && draft.reachable && draft.subdomain && `"sousDomaine": "${draft.subdomain}"`,
-  ];
-  return `projects.create { ${fields.filter(Boolean).join(", ")} }`;
+/** La même demande, à écrire à un agent. */
+function agentRequest({ repository, reachable, subdomain }: Draft, named: boolean): string {
+  const address = named && reachable && subdomain ? `, à l'adresse ${subdomain}.${DOMAIN}` : "";
+  return `Crée un projet dans le Royaume avec mon dépôt ${repository?.name ?? "toi/ton-depot"}${address}.`;
 }
 
 function Side({ draft, step, owner, quota }: { draft: Draft; step: number; owner: string; quota: string | null }) {
@@ -84,9 +80,13 @@ function Side({ draft, step, owner, quota }: { draft: Draft; step: number; owner
         </dl>
       </section>
       <section className="card gold" aria-labelledby="agent-title">
-        <CardHead id="agent-title" title="Plus vite avec ton agent" />
-        <p className="hint para">Cet assistant correspond à un seul appel d'outil.</p>
-        <Code>{agentCall(draft, named)}</Code>
+        <CardHead id="agent-title" title="Ou demande à ton agent">
+          <button type="button" className="btn sm" disabled>
+            <Icon name="copy" />
+            Copier
+          </button>
+        </CardHead>
+        <p>« {agentRequest(draft, named)} »</p>
       </section>
     </div>
   );
@@ -143,7 +143,7 @@ export function NewProject({
       const detection = await inspectRepository(repository.id);
       // Un autre dépôt a pu être choisi pendant la lecture.
       if (latest.current !== repository.id) return;
-      setDraft((current) => ({ ...current, detection, ...(detection.kind && ofKind(detection.kind)) }));
+      setDraft((current) => ({ ...current, detection, ...chooseKind(detection.kind ?? "site", detection) }));
     } catch (failure) {
       if (latest.current !== repository.id) return;
       setError(`${(failure as Error).message} Tu peux continuer et choisir le type toi-même.`);

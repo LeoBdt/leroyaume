@@ -7,7 +7,7 @@ import { InstallHelp, ScopeWarning, type useGithub } from "../Repository";
 import { normalize } from "../search";
 import { SUBDOMAIN_MAX } from "../subdomain";
 import { CardHead, Empty, Field, Icon, Pill, Search, Switch, Tag } from "../ui";
-import { type Draft, ofKind, type Problems } from "./draft";
+import { chooseKind, type Draft, type Problems } from "./draft";
 
 export interface StepProps {
   draft: Draft;
@@ -32,6 +32,7 @@ function describe({ repository, detection }: Draft, item: Repository, reading: b
   if (repository?.id !== item.id) return base;
   if (reading) return "Lecture du dépôt…";
   if (!detection) return base;
+  if (detection.programs.length > 0) return `${detection.programs.length} programmes trouvés`;
   const like = detection.kind ? `ressemble à ${LIKE[detection.kind]}` : "type non reconnu";
   return [...detection.stack, like].join(" · ");
 }
@@ -141,12 +142,19 @@ export function KindStep({ draft, onChange }: StepProps) {
   return (
     <>
       <CardHead id="step-title" title="Quel genre de projet ?">
-        {detection?.kind && (
+        {detection?.kind && detection.programs.length === 0 && (
           <span className="soft">
             Détecté dans <span className="mono">{repository?.name}</span> : {detection.stack.join(" · ")}
           </span>
         )}
       </CardHead>
+      {detection && detection.programs.length > 0 && (
+        <p className="banner">
+          Ce dépôt contient {detection.programs.length} programmes :{" "}
+          {detection.programs.map(({ folder, kind }) => `${folder} (${KIND_LABELS[kind].name})`).join(", ")}. Choisis le
+          type de celui à mettre en ligne.
+        </p>
+      )}
       <div className="trio">
         {KINDS.map((kind) => (
           <button
@@ -154,7 +162,7 @@ export function KindStep({ draft, onChange }: StepProps) {
             className="opt"
             key={kind}
             aria-pressed={draft.kind === kind}
-            onClick={() => onChange(ofKind(kind))}
+            onClick={() => onChange(chooseKind(kind, detection))}
           >
             <div className="between">
               <strong>{KIND_LABELS[kind].name}</strong>

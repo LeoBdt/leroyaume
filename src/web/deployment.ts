@@ -1,3 +1,4 @@
+import { DOCKER } from "../core/detect";
 import type { Project } from "./api";
 
 /** Hébergeurs et états, tels que l'interface les montre et les filtre. */
@@ -22,7 +23,7 @@ export type HostId = (typeof HOSTS)[number]["id"];
 
 /** Hébergeur conseillé d'après ce que contient le dépôt. */
 export function suggestHost(stack: readonly string[], alwaysOn: boolean): HostId {
-  if (alwaysOn || stack.includes("Dockerfile détecté")) return "railway";
+  if (alwaysOn || stack.includes(DOCKER)) return "railway";
   return stack.includes("Next.js") ? "vercel" : "cloudflare";
 }
 

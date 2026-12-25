@@ -93,7 +93,7 @@ Un membre installe l'application GitHub du Royaume sur les dépôts de son choix
 la liste des dépôts où il peut écrire, puis révoque le jeton. Elle sert à choisir le dépôt d'un projet et se
 périme en 24 heures. L'application ne demande que la lecture du code. Le code est dans `src/core/github.ts`.
 
-À la création d'un projet, le site lit la racine du dépôt choisi pour deviner son type (`src/core/detect.ts`). Il se
+À la création d'un projet, le site lit la liste des fichiers du dépôt choisi pour deviner son type (`src/core/detect.ts`). Il se
 sert de la clé de l'application, qui donne un accès temporaire à ce seul dépôt (`src/core/github-app.ts`).
 
 ## Intégration continue

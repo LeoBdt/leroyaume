@@ -19,6 +19,15 @@ export interface Draft {
 /** Choisir un type règle les deux propriétés qui en dépendent. */
 export const ofKind = (kind: Kind) => ({ kind, reachable: kind !== "bot", alwaysOn: runsAlwaysOn(kind) });
 
+/** Le même choix, corrigé par ce que montre le dépôt : un site peut avoir son propre serveur. */
+export function chooseKind(kind: Kind, detection: Detection | null) {
+  const served =
+    detection?.kind === kind
+      ? detection.alwaysOn
+      : detection?.programs.some((program) => program.kind === kind && program.alwaysOn);
+  return { ...ofKind(kind), alwaysOn: served || runsAlwaysOn(kind) };
+}
+
 export const EMPTY: Draft = {
   repository: null,
   detection: null,
