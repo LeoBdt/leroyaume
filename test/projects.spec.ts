@@ -10,7 +10,7 @@ import {
   parseProjectInput,
   updateProject,
 } from "../src/core/projects";
-import { call, errorOf, FOUNDERS, ORIGIN, signIn } from "./helpers";
+import { call, errorOf, FOUNDERS, giveRepositories, ORIGIN, signIn } from "./helpers";
 
 type Person = Awaited<ReturnType<typeof signIn>>;
 
@@ -42,6 +42,7 @@ const age = (id: string, days: number) =>
 describe("création", () => {
   it("crée un projet complet, visible par les autres sans ses détails", async () => {
     const [owner, other] = [await signIn(), await signIn()];
+    await giveRepositories(owner.id, ["leo/forge"]);
     const project = await create(owner, {
       name: "  Forge ",
       description: "Des gabarits",

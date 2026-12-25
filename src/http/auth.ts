@@ -15,7 +15,7 @@ const discordApp = (env: Env): DiscordApp => ({
 
 const redirectUri = (request: Request): string => `${new URL(request.url).origin}/api/auth/callback`;
 
-function redirect(location: string, cookies: string[]): Response {
+export function redirect(location: string, cookies: string[]): Response {
   const headers = new Headers({ Location: location, "Cache-Control": "no-store" });
   for (const cookie of cookies) headers.append("Set-Cookie", cookie);
   return new Response(null, { status: 302, headers });
