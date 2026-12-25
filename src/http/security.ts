@@ -24,6 +24,8 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Referrer-Policy": "same-origin",
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Resource-Policy": "same-origin",
+  // Le site reste hors des moteurs de recherche. Un robots.txt qui interdit tout empêcherait de lire cette consigne.
+  "X-Robots-Tag": "noindex",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
 };
 
