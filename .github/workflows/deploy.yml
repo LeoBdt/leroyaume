@@ -9,10 +9,12 @@ on:
 permissions:
   contents: read
 
-# Une seule mise en ligne à la fois, et on n'interrompt jamais celle en cours.
+# Une seule mise en ligne à la fois. On n'interrompt jamais celle en cours, et celles qui attendent passent
+# toutes, dans l'ordre : sans `queue: max`, une nouvelle demande annulerait la précédente.
 concurrency:
   group: deploy
   cancel-in-progress: false
+  queue: max
 
 jobs:
   checks:

@@ -77,10 +77,11 @@ dans le journal.
 
 ## Intégration continue
 
-| Flux              | Déclenchement   | Rôle                                                     |
-| ----------------- | --------------- | -------------------------------------------------------- |
-| **Contrôles**     | Chaque PR       | Lance les contrôles ci-dessus. N'a accès à aucun secret. |
-| **Mise en ligne** | Push sur `main` | Relance les contrôles, puis publie le site.              |
+| Flux                       | Déclenchement   | Rôle                                                          |
+| -------------------------- | --------------- | ------------------------------------------------------------- |
+| **Contrôles**              | Chaque PR       | Lance les contrôles ci-dessus. N'a accès à aucun secret.      |
+| **Mise en ligne**          | Push sur `main` | Relance les contrôles, puis publie le site.                   |
+| **Essai en préproduction** | À la main       | Relance les contrôles, puis met une branche en préproduction. |
 
 La mise en ligne passe par la préproduction, puis la production. Pour chacune, `scripts/deploy.mjs` :
 
@@ -92,6 +93,16 @@ La mise en ligne passe par la préproduction, puis la production. Pour chacune, 
 
 Si la préproduction échoue, la production n'est pas touchée. Le détail de chaque exécution est dans
 l'onglet [Actions](https://github.com/LeoBdt/leroyaume/actions).
+
+### Essayer une branche avant de la fusionner
+
+1. Dans l'onglet Actions, ouvre [Essai en préproduction](https://github.com/LeoBdt/leroyaume/actions/workflows/preprod.yml).
+2. Clique sur « Run workflow », choisis la branche, puis confirme.
+3. Une fois l'exécution verte, essaie-la sur [preprod.leroyaume.fun](https://preprod.leroyaume.fun).
+
+La préproduction a sa propre base et ne montre qu'une version à la fois : la prochaine fusion sur `main` ou le
+prochain essai remplace celle-ci. Une migration déjà essayée y reste appliquée : pour la corriger, ajoute un
+nouveau fichier au lieu de modifier celui qui a été essayé.
 
 ## Contribuer
 
