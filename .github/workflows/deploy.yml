@@ -1,0 +1,50 @@
+name: Mise en ligne
+
+# Préproduction : à chaque fusion dans main. Production : à la main, après approbation
+# (environnement GitHub « production » avec relecteurs obligatoires).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      cible:
+        description: Environnement à mettre en ligne
+        type: choice
+        options: [preprod, production]
+        default: preprod
+
+permissions:
+  contents: read
+
+# Jamais deux mises en ligne du même environnement en même temps, et on n'interrompt pas celle en cours.
+concurrency:
+  group: deploy-${{ inputs.cible || 'preprod' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Mettre en ligne (${{ inputs.cible || 'preprod' }})
+    # En attente tant que Cloudflare n'est pas branché (README, « Première mise en ligne »).
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Le jeton Cloudflare est un secret de cet environnement GitHub, pas du dépôt.
+    environment: ${{ inputs.cible || 'preprod' }}
+    env:
+      CIBLE: ${{ inputs.cible || 'preprod' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      # La base d'abord : une migration doit rester compatible avec le code déjà en ligne.
+      - run: pnpm "db:migrate:$CIBLE"
+      - run: pnpm "deploy:$CIBLE"
