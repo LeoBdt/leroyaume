@@ -40,8 +40,8 @@ export default defineConfig(({ mode }) => {
         CHANGE_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 20, period: 60 } }),
         DISCORD_CLIENT_ID: bindings.text("1586039808025694380"),
         // Application GitHub : de quoi lire la liste des dépôts d'un membre.
-        GITHUB_CLIENT_ID: bindings.text("A_REMPLACER"),
-        GITHUB_INSTALL_URL: bindings.text("https://github.com/apps/A_REMPLACER/installations/new"),
+        GITHUB_CLIENT_ID: bindings.text("Iv23liatAO2QS2q0QuYD"),
+        GITHUB_INSTALL_URL: bindings.text("https://github.com/apps/leroyaume-fun/installations/new"),
         // Valeurs gardées dans le coffre de Cloudflare, et dans `.env` sur ta machine.
         DISCORD_CLIENT_SECRET: bindings.secret(),
         DISCORD_GUILD_ID: bindings.secret(),
