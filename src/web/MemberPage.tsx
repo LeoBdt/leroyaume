@@ -11,6 +11,7 @@ import {
 } from "../core/permissions";
 import { type Member, type MemberChange, type MemberSummary, type Project, updateMember } from "./api";
 import { addressOf, formatAgo, formatDate, KIND_LABELS, PERMISSION_LABELS, ROLE_LABELS } from "./labels";
+import { GithubCard } from "./Repository";
 import { Link } from "./router";
 import { Avatar, Confirm, MemberTags, ProjectIcon, Switch } from "./ui";
 
@@ -251,6 +252,7 @@ export function MemberPage({ member, me, projects, onUpdated }: Props) {
               <dd>{formatDate(member.createdAt)}</dd>
             </dl>
           </section>
+          {member.id === me.id && <GithubCard />}
           <section className="card" aria-labelledby="projects-title">
             <h2 id="projects-title">Projets</h2>
             {owned.length > 0 ? (

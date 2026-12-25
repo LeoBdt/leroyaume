@@ -59,6 +59,7 @@ const REASONS: Record<string, string> = {
   outranked: "personne plus gradée",
   cannot_grant: "droit non possédé",
   owner_protected: "propriétaire protégé",
+  repository_unavailable: "dépôt hors de sa liste GitHub",
 };
 
 const FIELDS: Record<string, string> = {
@@ -107,6 +108,8 @@ export function describeActivity(
     const alone = onProjectPage || !entry.projectName;
     return { what: alone ? what.charAt(0).toUpperCase() + what.slice(1) : `${entry.projectName} : ${what}`, reason };
   }
+  if (entry.action === "github.connect") return { what: `GitHub relié (${detail.repositories} dépôts)`, reason };
+  if (entry.action === "github.disconnect") return { what: "GitHub retiré", reason };
   const parts: string[] = [];
   if (typeof detail.role === "string") {
     parts.push(`rôle ${ROLE_LABELS[detail.role as Role]?.name ?? detail.role}`);

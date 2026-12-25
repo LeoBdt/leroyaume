@@ -1,4 +1,5 @@
 import type { Activity } from "../core/audit";
+import type { GithubAccount, Repository } from "../core/github";
 import type { Member, MemberChange } from "../core/members";
 import type { TeamRole } from "../core/project-rules";
 import type { Project, ProjectDetails, ProjectInput, TeamMember } from "../core/projects";
@@ -25,6 +26,7 @@ const MESSAGES: Partial<Record<RefusalCode | string, string>> = {
   limit_reached: "La limite de projets est atteinte. Un projet dans la corbeille compte encore.",
   subdomain_taken: "Cette adresse est déjà prise.",
   subdomain_reserved: "Cette adresse est réservée par le Royaume.",
+  repository_unavailable: "Tu ne peux lier qu'un dépôt de ta liste GitHub. Actualise-la, puis recommence.",
   invalid: "Une des valeurs n'est pas acceptée. Vérifie ta saisie.",
   conflict: "Cette fiche vient d'être modifiée par quelqu'un d'autre. Recharge la page, puis recommence.",
   too_many: "Trop de modifications d'affilée. Attends une minute.",
@@ -83,6 +85,19 @@ export function fetchActivity(filter: { outcome?: string; before?: number }) {
 export const logout = () => send("POST", "/api/auth/logout");
 export const updateMember = (id: string, change: MemberChange) =>
   send<{ member: MemberSummary }>("PATCH", `/api/members/${id}`, change).then((body) => body.member);
+
+export interface Github {
+  account: GithubAccount | null;
+  repositories: Repository[];
+  installUrl: string;
+}
+export const fetchGithub = () => request<Github>("/api/github");
+export const disconnectGithub = () => send("DELETE", "/api/github");
+/** Quitte le site pour GitHub, qui ramène à la page en cours. */
+export const connectGithub = () =>
+  send<{ url: string }>("POST", "/api/github/connect", { from: location.pathname }).then(({ url }) =>
+    location.assign(url),
+  );
 
 export const fetchProjects = () => request<{ projects: Project[] }>("/api/projects").then((body) => body.projects);
 export const fetchProject = (id: string) => request<ProjectDetails>(`/api/projects/${id}`);

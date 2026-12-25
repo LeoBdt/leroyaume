@@ -1,15 +1,8 @@
 import type { FormEvent, ReactNode } from "react";
-import {
-  cleanRepository,
-  cleanText,
-  DESCRIPTION_MAX,
-  KINDS,
-  type Kind,
-  NAME_MAX,
-  subdomainProblem,
-} from "../core/project-rules";
+import { cleanText, DESCRIPTION_MAX, KINDS, type Kind, NAME_MAX, subdomainProblem } from "../core/project-rules";
 import type { Project, ProjectInput } from "./api";
 import { DOMAIN, KIND_LABELS } from "./labels";
+import { RepositoryField } from "./Repository";
 import { Field } from "./ui";
 
 /** Saisie en cours : du texte, même vide, tant que rien n'est envoyé. */
@@ -18,17 +11,26 @@ export interface Draft {
   description: string;
   kind: Kind;
   repository: string;
+  branch: string;
   subdomain: string;
 }
 
-export const EMPTY_DRAFT: Draft = { name: "", description: "", kind: "site", repository: "", subdomain: "" };
+export const EMPTY_DRAFT: Draft = {
+  name: "",
+  description: "",
+  kind: "site",
+  repository: "",
+  branch: "main",
+  subdomain: "",
+};
 
 /** Ce qui sera envoyé, sous la forme que le site attend. */
 export const toInput = (draft: Draft): Pick<ProjectInput, keyof Draft> => ({
   name: draft.name.trim(),
   description: draft.description.trim(),
   kind: draft.kind,
-  repository: draft.repository.trim() ? cleanRepository(draft.repository) : null,
+  repository: draft.repository || null,
+  branch: draft.branch,
   subdomain: draft.subdomain || null,
 });
 
@@ -50,9 +52,6 @@ export function problemsOf(draft: Draft, projects: Project[]): Problems {
   if (cleanText(draft.name, 2, NAME_MAX) === null) problems.name = `Entre 2 et ${NAME_MAX} caractères.`;
   if (cleanText(draft.description, 0, DESCRIPTION_MAX) === null) {
     problems.description = `${DESCRIPTION_MAX} caractères au maximum, sur une seule ligne.`;
-  }
-  if (draft.repository.trim() && !cleanRepository(draft.repository)) {
-    problems.repository = "Colle l'adresse du dépôt GitHub, ou écris compte/dépôt.";
   }
   const address = draft.subdomain ? subdomainMessage(draft.subdomain, projects) : null;
   if (address) problems.subdomain = address;
@@ -77,6 +76,12 @@ export function ProjectForm(props: {
   };
   return (
     <form className="stack" onSubmit={submit} noValidate>
+      <RepositoryField
+        label="Dépôt GitHub (facultatif)"
+        value={draft.repository}
+        disabled={disabled}
+        onChange={(repository, branch) => props.onChange({ repository, branch })}
+      />
       <Field label="Nom" error={error("name")}>
         {(field) => (
           <input
@@ -120,24 +125,6 @@ export function ProjectForm(props: {
           ))}
         </div>
       </fieldset>
-      <Field
-        label="Dépôt GitHub (facultatif)"
-        hint="Visible seulement par l'équipe du projet."
-        error={error("repository")}
-      >
-        {(field) => (
-          <input
-            {...field}
-            className="inp mono"
-            value={draft.repository}
-            placeholder="compte/dépôt"
-            disabled={disabled}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => props.onChange({ repository: event.target.value })}
-          />
-        )}
-      </Field>
       <Field
         label="Adresse (facultatif)"
         hint="Réservée pour ce projet. Laisse vide s'il n'en a pas besoin, comme un bot."
