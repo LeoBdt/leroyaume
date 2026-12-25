@@ -1,0 +1,46 @@
+/** Protections communes à toutes les réponses et à toutes les requêtes. Voir AGENTS.md, section Sécurité. */
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+const CSP_BASE = ["base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'", "object-src 'none'"];
+
+// Rien d'extérieur n'est chargé : scripts, styles, polices et images viennent du site lui-même.
+const CSP = ["default-src 'self'", ...CSP_BASE].join("; ");
+
+// Sur ta machine seulement : le serveur de développement injecte des scripts et des styles dans la
+// page pour le rechargement à chaud. Cette politique n'est jamais servie en préproduction ni en production.
+const CSP_DEVELOPMENT = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "connect-src 'self' ws:",
+  ...CSP_BASE,
+].join("; ");
+
+const SECURITY_HEADERS: Record<string, string> = {
+  "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "same-origin",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+};
+
+/**
+ * Une requête qui modifie quelque chose doit venir de notre propre origine. Les projets des membres
+ * sont sur des sous-domaines du même domaine : sans ce contrôle, l'un d'eux pourrait agir au nom d'un
+ * membre connecté. Le jeton anti-falsification s'y ajoutera avec les sessions.
+ */
+export function isAllowedOrigin(request: Request): boolean {
+  if (SAFE_METHODS.has(request.method)) return true;
+  const origin = request.headers.get("Origin");
+  return origin !== null && origin === new URL(request.url).origin;
+}
+
+export function withSecurityHeaders(response: Response, environment: string): Response {
+  const secured = new Response(response.body, response);
+  secured.headers.set("Content-Security-Policy", environment === "development" ? CSP_DEVELOPMENT : CSP);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) secured.headers.set(name, value);
+  return secured;
+}

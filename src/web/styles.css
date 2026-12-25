@@ -1,0 +1,66 @@
+/* Jetons repris de la maquette (direction « Atelier »). Espacements : suite de Fibonacci uniquement. */
+:root {
+  --bg: #f0efea;
+  --surface: #fbfaf7;
+  --ink: #15171c;
+  --soft: #696d76;
+  --line: #dedcd3;
+  --r: 12px;
+  --sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111317;
+    --surface: #191c21;
+    --ink: #f1efe9;
+    --soft: #a0a5ae;
+    --line: #2b2f37;
+  }
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px / 1.5 var(--sans);
+}
+.socle {
+  max-width: 610px;
+  margin: 0 auto;
+  padding: 89px 21px 55px;
+}
+h1 {
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.lead {
+  color: var(--soft);
+  margin-top: 8px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  margin-top: 34px;
+}
+.card > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 21px;
+  padding: 13px 21px;
+}
+.card > div + div {
+  border-top: 1px solid var(--line);
+}
+dt {
+  color: var(--soft);
+}
+dd {
+  font-weight: 500;
+  text-align: right;
+}

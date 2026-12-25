@@ -1,0 +1,41 @@
+{
+  "name": "leroyaume",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.5.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "types": "cf workers types",
+    "typecheck": "cf workers types && tsc",
+    "lint": "biome check",
+    "format": "biome check --write",
+    "test": "vitest run && node --test test/node/check-secrets.mjs",
+    "check": "pnpm secrets && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "db:migrate:local": "cf d1 migrations apply $(node -p \"require('./databases.json').local.id\") --local",
+    "db:migrate:preprod": "cf d1 migrations apply $(node -p \"require('./databases.json').preprod.id\")",
+    "db:migrate:production": "cf d1 migrations apply $(node -p \"require('./databases.json').production.id\")",
+    "deploy:preprod": "cf deploy --mode preprod",
+    "deploy:production": "cf deploy --mode production",
+    "secrets": "node scripts/check-secrets.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@cloudflare/vite-plugin": "2.2.0",
+    "@cloudflare/vitest-plugin": "1.13.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "cf": "1.2.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}

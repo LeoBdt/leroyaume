@@ -1,0 +1,21 @@
+# Réglages de sécurité de l'installation (voir AGENTS.md, section Sécurité).
+
+# Une version publiée depuis moins de 7 jours n'est jamais installée, dépendances indirectes comprises.
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+
+# Refuse une version dont les preuves de publication sont plus faibles que celles des précédentes.
+trustPolicy: no-downgrade
+
+# Seules les dépendances directes peuvent venir d'ailleurs que du registre.
+blockExoticSubdeps: true
+
+# Versions exactes dans package.json : une mise à jour est toujours un changement visible en revue.
+saveExact: true
+
+# Aucun script d'installation ne tourne sans être listé ici. L'installation échoue s'il en apparaît un nouveau.
+strictDepBuilds: true
+allowBuilds:
+  # Refusés : ces deux outils fonctionnent sans leur script d'installation.
+  esbuild: false
+  workerd: false
