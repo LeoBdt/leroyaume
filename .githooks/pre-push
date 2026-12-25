@@ -1,0 +1,3 @@
+#!/bin/sh
+# Bloque l'envoi si un commit contient un secret. Git donne la liste de ce qui part sur l'entrée standard.
+exec node "$(git rev-parse --show-toplevel)/scripts/check-secrets.mjs" --push

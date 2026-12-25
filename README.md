@@ -56,6 +56,9 @@ Rien ne touche Cloudflare en développement ni en test : la base et le Worker so
 | `pnpm test`      | Le Worker, dans le moteur de Cloudflare avec une base vide migrée, puis le détecteur de secrets et la mise en ligne. |
 | `pnpm build`     | Le site se construit.                                                                                                |
 
+Avant chaque `git push`, un verrou (`.githooks/pre-push`, activé par `pnpm install`) lit tous les commits qui
+partent. Il bloque l'envoi si l'un d'eux contient un motif de secret ou une valeur de ton `.env`, même retirée ensuite.
+
 Ce que couvrent les tests :
 
 | Fichier                       | Sujet                                                                                      |
@@ -66,7 +69,7 @@ Ce que couvrent les tests :
 | `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.      |
 | `test/github.spec.ts`         | Liaison GitHub (simulé), dépôts autorisés, pannes, jeton révoqué et jamais gardé.          |
 | `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site.                                                   |
-| `test/node/check-secrets.mjs` | Le détecteur de secrets reconnaît bien chaque type de secret.                              |
+| `test/node/check-secrets.mjs` | Le détecteur reconnaît chaque type de secret, et bloque un vrai `git push`.                |
 | `test/node/deploy.mjs`        | La mise en ligne n'ouvre jamais une version cassée et remet la précédente en cas d'échec.  |
 
 ## Connexion et droits
