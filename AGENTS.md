@@ -48,6 +48,8 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
   sur toute requête qui modifie quelque chose ; confirmation humaine des actions destructrices, y
   compris quand un agent les demande. Aucune route de modification n'est fusionnée sans test de ces trois points.
 - Les sous-domaines réservés (`www`, `admin`, `mail`, `mcp`, `api-interne`…) sont refusés à la création.
+- Le site n'est pas indexé par les moteurs de recherche (`X-Robots-Tag: noindex` sur toute réponse).
+- La page `/confidentialite` est publique et dit ce que le site garde. Toute nouvelle donnée personnelle s'y ajoute.
 - Toute entrée venue d'un dépôt de membre (nom, commande de build, journaux) est une donnée non fiable.
 
 ## Membres et droits

@@ -299,13 +299,14 @@ fieldset {
   border-color: #bf3529;
   color: #fff;
 }
-.btn.discord {
-  background: #5865f2;
-  border-color: #5865f2;
-  color: #fff;
+.btn.gold {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #2b1d00;
 }
-.btn.discord:hover {
-  background: #4752c4;
+.btn.gold:hover {
+  background: #e0a522;
+  border-color: #e0a522;
 }
 .btn.lg {
   padding: 13px 21px;
@@ -822,6 +823,46 @@ tr.click:hover td {
 .login .hint {
   margin-top: 13px;
 }
+.login .hint a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* Pages publiques */
+.public {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 55px 21px;
+}
+.public .brand {
+  padding: 0 0 34px;
+}
+.public h1 {
+  font-size: 27px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  margin-bottom: 21px;
+}
+.facts {
+  margin-bottom: 21px;
+  padding: 0 21px;
+}
+.facts div {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 3px 21px;
+  padding: 13px 0;
+}
+.facts div + div {
+  border-top: 1px solid var(--line);
+}
+.facts dt {
+  font-weight: 500;
+}
+.facts dd {
+  color: var(--ink-2);
+}
 
 @media (max-width: 1100px) {
   .cols {
@@ -913,6 +954,9 @@ tr.click:hover td {
   }
   .login-art svg {
     width: 144px;
+  }
+  .facts div {
+    grid-template-columns: minmax(0, 1fr);
   }
   .who {
     display: none;
