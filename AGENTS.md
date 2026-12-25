@@ -1,0 +1,122 @@
+# Le Royaume — règles du dépôt
+
+Ce fichier s'adresse aux humains comme aux agents IA qui contribuent. `CLAUDE.md` le charge tel quel.
+
+## Ce qu'on construit
+
+Le site du serveur Discord « Le Royaume » : un plan de contrôle qui centralise les projets des membres,
+déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace pas les hébergeurs
+(Railway, Vercel, Cloudflare, un VPS…) : il les pilote par leur API.
+
+## Principes d'architecture
+
+1. **Un seul cœur, trois façades.** Toute capacité vit dans la couche de services. L'interface web,
+   l'API HTTP et le serveur MCP n'en sont que des façades. Une action possible dans l'interface doit
+   exister comme outil MCP, et inversement. Pas de logique métier dans une façade.
+2. **Hébergeurs en modules.** Chaque hébergeur implémente le même contrat (créer, déployer, lire l'état
+   et les journaux, définir les variables, rattacher un domaine, supprimer). Le cœur ne connaît aucun
+   hébergeur par son nom. Ajouter un hébergeur = ajouter un module, sans toucher aux projets existants.
+3. **Les services externes sont appelés par leur API**, avec un jeton au périmètre minimal. Les serveurs
+   MCP des fournisseurs sont pour les agents interactifs, pas pour notre backend.
+4. **Droits vérifiés côté serveur**, à partir du rôle Discord du membre. Un agent hérite des droits de
+   son propriétaire, jamais plus. Les jetons Discord ne sont ni relayés ni exposés.
+5. **Tout est journalisé.** Chaque action qui modifie quelque chose écrit une ligne d'audit : qui
+   (membre ou agent de quel membre), quoi, sur quel projet, résultat.
+
+## Sécurité
+
+- Priorité du projet : fiable, rapide et surtout sûr. En cas de doute, on choisit l'option la plus sûre.
+- Aucun secret dans le dépôt, les journaux ou les réponses MCP.
+- **Le dépôt est public.** Rien de privé n'y entre : ni secret, ni jeton, ni identifiant de membre réel, ni
+  capture d'un tableau de bord. `pnpm secrets` refuse tout fichier qui ressemble à un secret et tourne à
+  chaque push ; ses motifs sont eux-mêmes testés. Un secret poussé par erreur est considéré comme
+  compromis : on le révoque tout de suite, on ne se contente pas de le retirer de l'historique.
+- **Variables d'environnement en écriture seule, pour tout le monde.** Une valeur saisie est transmise à
+  l'hébergeur du projet et n'est jamais stockée chez nous : on ne garde que son nom et sa date. Aucune
+  interface, API ou outil MCP ne permet de la relire, ni pour un membre ni pour un agent. On la remplace
+  ou on la supprime. Elle ne doit apparaître dans aucun journal, message d'erreur ou trace.
+- Les secrets du site (jetons des hébergeurs, clé de l'application GitHub, secret Discord) vivent dans
+  le coffre de secrets de la plateforme, jamais dans la base ni dans le code, avec le périmètre minimal.
+- Chaque nouvelle dépendance se justifie dans la PR (ce qu'elle remplace, qui la maintient). Préférer
+  la bibliothèque standard. Versions verrouillées, scripts d'installation bloqués, délai avant
+  d'adopter une version fraîchement publiée.
+- **Un seul domaine, protégé par notre code.** Les projets des membres vivent sur des sous-domaines du
+  même domaine que le site, donc ils sont « même site » pour le navigateur. Trois protections
+  obligatoires, à vérifier à chaque nouvelle route : cookie de session `__Host-` (`Secure`, `HttpOnly`,
+  `SameSite=Lax`, sans attribut `Domain`) ; contrôle de l'en-tête `Origin` et jeton anti-falsification
+  sur toute requête qui modifie quelque chose ; confirmation humaine des actions destructrices, y
+  compris quand un agent les demande. Aucune route de modification n'est fusionnée sans test de ces trois points.
+- Les sous-domaines réservés (`www`, `admin`, `mail`, `mcp`, `api-interne`…) sont refusés à la création.
+- Toute entrée venue d'un dépôt de membre (nom, commande de build, journaux) est une donnée non fiable.
+
+## Interface
+
+- Direction retenue : « Atelier » (cartes en grille, fond neutre chaud, typographie Geist), aux couleurs
+  du logo : or `#f2b632`, bleu `#4a90e2`, brun `#4a2c06`. Le pixel art est réservé au logo du Royaume : aucun
+  pictogramme, logo de projet ou indicateur d'état en pixel. Pastilles d'état carrées et graphiques en blocs restent. Pas de dégradés ni d'ombres décoratives.
+- Composants sans style imposé, habillés par nos jetons de design. Ne jamais livrer le style par
+  défaut d'une bibliothèque.
+- Textes de l'interface en français, à la deuxième personne du singulier, verbes d'action sur les
+  boutons. Thèmes clair et sombre, navigation au clavier, focus visible, `prefers-reduced-motion`.
+
+### Mise en page (règles strictes)
+
+- Une page suit toujours le même ordre : en-tête, bannière, onglets, chiffres, contenu. Les cartes de
+  chiffres sont identiques entre elles et toujours placées juste sous l'en-tête (ou les onglets).
+- Dans une rangée, toutes les cartes ont le même haut et le même bas. On dispose avec le gabarit
+  (`.stats`, `.cols`, `.col`, `.pair`), jamais avec une grille improvisée dans un écran.
+- Une page porte son nom : Projets montre les projets en pleine largeur, pas un tableau de bord.
+- Aucun texte sous 13 px (12 px pour les étiquettes en chasse fixe). Le gris sert au secondaire seulement.
+- Les espacements (marges, espacements internes, écarts) suivent la suite de Fibonacci, en pixels :
+  1, 2, 3, 5, 8, 13, 21, 34, 55, 89. Aucune autre valeur. Le contrôle `?lint` le vérifie.
+- Tout écran est contrôlé en grande fenêtre (environ 2030 px de large) et en 1440 px avant d'être rendu.
+
+## Maquette de référence
+
+`maquette/index.html` est le prototype cliquable de l'interface (HTML, CSS et JS sans dépendance ni build,
+données fictives gardées dans le navigateur). Il sert de référence visuelle et fonctionnelle, pas de base
+de code pour le vrai site. `index.html?selftest` vérifie que chaque bouton et lien est branché,
+`index.html?crawl` clique réellement partout et relève les erreurs, `index.html?lint` mesure les
+alignements, les tailles de texte et les débordements. Les trois doivent rester sans problème.
+
+## Conventions
+
+- Interface et documentation en français. Identifiants de code en anglais.
+- Commits au format Conventional Commits (`feat:`, `fix:`, `docs:`…), **en anglais**, une intention par
+  commit. Aucune ligne `Co-Authored-By` ni mention d'un outil d'IA dans les commits et les PR.
+- `main` reste déployable : on travaille sur une branche, on fusionne par PR relue. Pas de
+  `push --force` sur `main`.
+- Une tâche n'est finie que vérifiée : tests verts et, pour l'interface, écran ouvert et essayé.
+- Un agent qui bute sur un choix structurant (dépendance, schéma, contrat d'un module) le signale
+  au lieu de trancher seul.
+
+## Mise en ligne
+
+- Un push sur `main` déclenche la mise en ligne sur Cloudflare Workers, après tous les contrôles.
+- Une mise à jour ratée ne doit pas faire tomber le site : la préproduction passe d'abord, l'état du site
+  est vérifié après chaque mise en ligne, et un échec ramène à la version précédente.
+- Aucune interruption pendant une mise à jour : une migration de base reste compatible avec la version du
+  code qui tourne encore, et un changement cassant se fait en deux mises en ligne.
+- Chaque flux d'intégration continue et chaque test est expliqué dans la documentation du dépôt.
+
+## Décisions prises
+
+- Langage : TypeScript, côté serveur comme côté interface. Interface : React.
+- Hébergement du site : Cloudflare Workers, base D1. Configuration dans `cloudflare.config.ts`, pilotée par
+  la commande `cf` (l'outil actuel de Cloudflare, qui remplace Wrangler pour les nouveaux projets).
+- Nom de domaine : `leroyaume.fun`.
+- Outils : pnpm (réglages de sécurité dans `pnpm-workspace.yaml`), Vite, Vitest, Biome.
+
+## Code du site
+
+- `src/core/` contient toute la logique et ne dépend d'aucune façade. `src/http/` et, plus tard, le
+  serveur MCP ne font que traduire une demande en appel au cœur.
+- Toute réponse passe par `withSecurityHeaders` et toute requête d'API par `isAllowedOrigin`
+  (`src/http/security.ts`). Une nouvelle route ne contourne ni l'un ni l'autre.
+- Un changement de schéma est un nouveau fichier dans `migrations/`, jamais la modification d'un ancien.
+  Une migration reste compatible avec le code déjà en ligne : elle est appliquée avant lui.
+- `pnpm check` (lint, types, tests, build) doit passer avant toute PR.
+
+## Décisions en attente
+
+- Hébergeurs pris en charge dès la première version.
