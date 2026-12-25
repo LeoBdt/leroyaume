@@ -45,10 +45,7 @@ export function NewProject({
 
   return (
     <>
-      <PageHead
-        title="Nouveau projet"
-        sub={me.founder ? "Tu pourras tout modifier ensuite." : `${owned} sur ${me.projectLimit} projets utilisés.`}
-      />
+      <PageHead title="Nouveau projet" {...(!me.founder && { sub: `${owned} sur ${me.projectLimit} projets` })} />
       {full && (
         <p className="banner">
           Tu as atteint ta limite de projets. Efface un projet de la corbeille, ou demande une place de plus à un
@@ -97,11 +94,6 @@ export function NewProject({
               ownerName: me.displayName,
             }}
           />
-          <p className="hint">
-            {isPrivate
-              ? "Seuls ton équipe et les administrateurs la verront."
-              : "Voilà ce que verront les autres membres."}
-          </p>
         </section>
       </div>
     </>

@@ -117,27 +117,9 @@ fieldset {
   stroke-linecap: square;
 }
 
-/* Bandeau des sites qui ne sont pas le vrai */
-#app {
-  display: flex;
-  flex-direction: column;
-}
-.environment {
-  display: flex;
-  justify-content: center;
-  gap: 3px 13px;
-  flex-wrap: wrap;
-  padding: 5px 13px;
-  background: #bf3529;
-  color: #fff;
-  font-size: 13px;
-  text-align: center;
-}
-
 /* Coquille */
 .app {
-  flex: 1;
-  min-height: 0;
+  height: 100%;
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
 }
@@ -271,7 +253,7 @@ fieldset {
   margin-left: auto;
 }
 .splash {
-  flex: 1 0 auto;
+  min-height: 100%;
   display: grid;
   place-items: center;
   padding: 21px;
@@ -1076,9 +1058,6 @@ select.inp {
 .preview .project:hover {
   border-color: var(--line);
 }
-.preview .hint {
-  margin-top: 13px;
-}
 .tag.flex {
   gap: 5px;
 }
@@ -1089,7 +1068,7 @@ select.inp {
 
 /* Connexion */
 .login {
-  flex: 1 0 auto;
+  min-height: 100%;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }

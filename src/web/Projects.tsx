@@ -131,10 +131,7 @@ export function Projects({
 
   return (
     <>
-      <PageHead
-        title="Projets"
-        sub={live.length ? `${live.length} projet${plural} au Royaume.` : "Ce que construisent les membres du serveur."}
-      >
+      <PageHead title="Projets" sub={`${live.length} projet${plural}`}>
         {canCreate && (
           <div className="acts">
             <NewButton />

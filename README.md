@@ -63,7 +63,7 @@ Ce que couvrent les tests :
 | `test/auth.spec.ts`           | Connexion Discord (simulé), refus, pannes, durée et fermeture des sessions.                |
 | `test/rights.spec.ts`         | Rôles, réglage des droits, suspension, demandes simultanées, protection des modifications. |
 | `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.      |
-| `test/environment.spec.ts`    | Le bandeau « Préprod » n'apparaît jamais sur le vrai site.                                 |
+| `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site.                                                   |
 | `test/node/check-secrets.mjs` | Le détecteur de secrets reconnaît bien chaque type de secret.                              |
 | `test/node/deploy.mjs`        | La mise en ligne n'ouvre jamais une version cassée et remet la précédente en cas d'échec.  |
 
@@ -108,7 +108,7 @@ l'onglet [Actions](https://github.com/LeoBdt/leroyaume/actions).
 2. Clique sur « Run workflow », choisis la branche, puis confirme.
 3. Une fois l'exécution verte, essaie-la sur [preprod.leroyaume.fun](https://preprod.leroyaume.fun).
 
-Un bandeau rouge et une icône d'onglet rouge la distinguent du vrai site. La préproduction a sa propre base et ne montre qu'une version à la fois : la prochaine fusion sur `main` ou le
+Son logo et son icône d'onglet sont rouges. La préproduction a sa propre base et ne montre qu'une version à la fois : la prochaine fusion sur `main` ou le
 prochain essai remplace celle-ci. Une migration déjà essayée y reste appliquée : pour la corriger, ajoute un
 nouveau fichier au lieu de modifier celui qui a été essayé.
 

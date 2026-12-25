@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef } from "react";
 import type { MemberSummary } from "./api";
+import { LOGO_BACKGROUND } from "./environment";
 import { ROLE_LABELS } from "./labels";
 import { Link } from "./router";
 
@@ -57,7 +58,7 @@ const PIXELS = CROWN.flatMap((row, y) =>
 export function Logo({ bare = false }: { bare?: boolean }) {
   return (
     <svg viewBox={bare ? "3 4 14 11" : "0 0 20 20"} shapeRendering="crispEdges" role="img" aria-label="Logo du Royaume">
-      {!bare && <rect width="20" height="20" fill="#4a90e2" />}
+      {!bare && <rect width="20" height="20" fill={LOGO_BACKGROUND} />}
       {PIXELS.map(({ x, y, fill }) => (
         <rect key={`${x}-${y}`} x={x} y={y} width="1.03" height="1.03" fill={fill} />
       ))}
@@ -95,12 +96,12 @@ export const MemberTags = ({ member }: { member: MemberSummary }) => (
   </span>
 );
 
-export function PageHead({ title, sub, children }: { title: string; sub: string; children?: ReactNode }) {
+export function PageHead({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
   return (
     <header className="head">
       <div>
         <h1>{title}</h1>
-        <p className="sub">{sub}</p>
+        {sub && <p className="sub">{sub}</p>}
       </div>
       {children}
     </header>
