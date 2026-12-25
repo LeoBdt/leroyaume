@@ -96,6 +96,9 @@ export async function checkSite(origin, version, request = freshRequest, headers
   expect(asset.status === 200, `le script de l'interface répond ${asset.status}`);
   expect((asset.headers.get("Content-Type") ?? "").includes("javascript"), "le script de l'interface est introuvable");
 
+  const members = await get("/api/members");
+  expect(members.status === 401, `les membres sont lisibles sans connexion (${members.status})`);
+
   const forged = await get("/api/health", { method: "POST" });
   expect(forged.status === 403, "une modification sans origine n'est pas refusée");
 }

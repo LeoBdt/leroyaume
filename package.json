@@ -23,6 +23,9 @@
     "secrets": "node scripts/check-secrets.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "@fontsource-variable/pixelify-sans": "5.3.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

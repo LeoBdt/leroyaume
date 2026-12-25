@@ -35,6 +35,14 @@ export default defineConfig(({ mode }) => {
         ASSETS: bindings.assets(),
         // Identifie la version qui répond : la mise en ligne vérifie que c'est la bonne.
         VERSION: bindings.versionMetadata(),
+        // Freins contre l'acharnement : connexions par adresse IP, modifications par membre.
+        LOGIN_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 30, period: 60 } }),
+        CHANGE_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 20, period: 60 } }),
+        DISCORD_CLIENT_ID: bindings.text("1586039808025694380"),
+        // Valeurs gardées dans le coffre de Cloudflare, et dans `.env` sur ta machine.
+        DISCORD_CLIENT_SECRET: bindings.secret(),
+        DISCORD_GUILD_ID: bindings.secret(),
+        FOUNDER_IDS: bindings.secret(), // identifiants Discord séparés par des virgules
       },
     },
   };

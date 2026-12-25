@@ -9,19 +9,21 @@ describe("état du site", () => {
   it("répond que le site et la base fonctionnent", async () => {
     const response = await call("/api/health");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, environment: "test", version: env.VERSION.id, migrations: 1 });
+    expect(await response.json()).toEqual({
+      ok: true,
+      environment: "test",
+      version: env.VERSION.id,
+      migrations: env.TEST_MIGRATIONS.length,
+    });
     expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
-  it("refuse une autre méthode que la lecture", async () => {
-    const response = await call("/api/health", { method: "DELETE", headers: { Origin: ORIGIN } });
-    expect(response.status).toBe(405);
-  });
-
-  it("répond 404 en JSON sur une route d'API inconnue", async () => {
-    const response = await call("/api/inconnu");
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ error: "not_found" });
+  it("ne révèle rien sans connexion, pas même quelles routes existent", async () => {
+    for (const path of ["/api/inconnu", "/api/me", "/api/members", "/api/activity"]) {
+      const response = await call(path);
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ error: "unauthenticated" });
+    }
   });
 });
 
@@ -91,7 +93,7 @@ describe("contrôle de l'origine", () => {
 
   it("laisse passer une modification venue du site lui-même", async () => {
     const response = await call("/api/inconnu", { method: "POST", headers: { Origin: ORIGIN } });
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(401);
   });
 });
 

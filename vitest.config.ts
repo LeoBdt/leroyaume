@@ -8,7 +8,14 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         config: true,
-        miniflare: { bindings: { TEST_MIGRATIONS: migrations } },
+        miniflare: {
+          bindings: {
+            TEST_MIGRATIONS: migrations,
+            DISCORD_CLIENT_SECRET: "secret-de-test",
+            DISCORD_GUILD_ID: "900000000000000000",
+            FOUNDER_IDS: "100000000000000001,100000000000000002",
+          },
+        },
       }),
     ],
     test: { setupFiles: ["./test/apply-migrations.ts"] },

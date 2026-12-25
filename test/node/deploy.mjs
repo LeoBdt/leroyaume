@@ -75,6 +75,7 @@ function site(overrides = {}) {
     "GET /api/health": () => Response.json({ ok: true, version: "v2" }),
     "GET /": () => new Response('<script type="module" src="/assets/a.js"></script>', { headers: CSP }),
     "GET /assets/a.js": () => new Response("", { headers: { "Content-Type": "text/javascript" } }),
+    "GET /api/members": () => new Response("", { status: 401 }),
     "POST /api/health": () => new Response("", { status: 403 }),
     ...overrides,
   };
@@ -92,6 +93,7 @@ const FAULTS = {
   "script remplacé par la page": {
     "GET /assets/a.js": () => new Response("", { headers: { "Content-Type": "text/html" } }),
   },
+  "membres lisibles sans connexion": { "GET /api/members": () => Response.json({ members: [] }) },
   "origine non contrôlée": { "POST /api/health": () => new Response("", { status: 200 }) },
 };
 for (const [label, overrides] of Object.entries(FAULTS)) {

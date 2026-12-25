@@ -1,0 +1,19 @@
+export type RefusalCode =
+  | "invalid"
+  | "unauthenticated"
+  | "forbidden"
+  | "not_found"
+  | "founder_protected"
+  | "own_rights"
+  | "outranked"
+  | "cannot_grant"
+  | "conflict"
+  | "too_many";
+
+/** Demande refusée par une règle du site. Chaque façade traduit le code dans son propre langage. */
+export class Refusal extends Error {
+  constructor(readonly code: RefusalCode) {
+    super(code);
+    this.name = "Refusal";
+  }
+}
