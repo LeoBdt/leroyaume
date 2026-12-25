@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { Link } from "./router";
 import { Logo } from "./ui";
 
 const ERRORS: Record<string, string> = {
@@ -11,6 +13,9 @@ const ERRORS: Record<string, string> = {
 
 export function Login() {
   const error = ERRORS[new URLSearchParams(location.search).get("erreur") ?? ""];
+  useEffect(() => {
+    document.title = "Le Royaume";
+  }, []);
   return (
     <main className="login">
       <div className="login-art">
@@ -19,17 +24,19 @@ export function Login() {
       <div className="login-form">
         <div>
           <h1>Le Royaume</h1>
-          <p className="lead">Les projets du serveur, leurs déploiements et leurs adresses, au même endroit.</p>
+          <p className="lead">
+            Le site du serveur Discord Le Royaume : les projets des membres, leurs déploiements et leurs adresses.
+          </p>
           {error && (
             <p className="banner bad" role="alert">
               {error}
             </p>
           )}
-          <a className="btn discord lg block" href="/api/auth/login">
-            Continuer avec Discord
+          <a className="btn gold lg block" href="/api/auth/login">
+            Se connecter avec Discord
           </a>
           <p className="hint">
-            Réservé aux membres du serveur. Nous lisons ton pseudo et ta présence sur le serveur, rien d'autre.
+            Réservé aux membres du serveur. <Link href="/confidentialite">Confidentialité</Link>
           </p>
         </div>
       </div>

@@ -4,6 +4,7 @@ import { fetchMe, fetchMembers, type Member, type MemberSummary } from "./api";
 import { Login } from "./Login";
 import { MemberPage } from "./MemberPage";
 import { Members } from "./Members";
+import { Privacy } from "./Privacy";
 import { navigate, usePath } from "./router";
 import { Shell } from "./Shell";
 import { Notice } from "./ui";
@@ -33,6 +34,7 @@ export function App() {
     if (state.kind === "ready" && path === "/") navigate("/membres", true);
   }, [state.kind, path]);
 
+  if (path === "/confidentialite") return <Privacy />;
   if (state.kind === "loading") return <main className="splash" aria-busy="true" aria-label="Chargement" />;
   if (state.kind === "anonymous") return <Login />;
   if (state.kind === "failed") {
