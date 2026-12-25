@@ -6,13 +6,14 @@ import { Avatar, Icon, Logo } from "./ui";
 
 interface Props {
   me: Member;
-  section: "membres" | "journal" | null;
+  section: "projets" | "membres" | "journal" | null;
   crumbs: { label: string; href?: string }[];
+  projectCount: number;
   memberCount: number;
   children: ReactNode;
 }
 
-export function Shell({ me, section, crumbs, memberCount, children }: Props) {
+export function Shell({ me, section, crumbs, projectCount, memberCount, children }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setTheme] = useState(currentTheme);
   const close = () => setMenuOpen(false);
@@ -37,6 +38,11 @@ export function Shell({ me, section, crumbs, memberCount, children }: Props) {
     };
   }, []);
 
+  const page = crumbs.at(-1)?.label;
+  useEffect(() => {
+    document.title = page ? `${page} · Le Royaume` : "Le Royaume";
+  }, [page]);
+
   const leave = async () => {
     await logout().catch(() => {});
     location.assign("/");
@@ -53,6 +59,16 @@ export function Shell({ me, section, crumbs, memberCount, children }: Props) {
           Le Royaume
         </div>
         <nav aria-label="Navigation principale">
+          <Link
+            className="nav"
+            href="/projets"
+            aria-current={section === "projets" ? "page" : undefined}
+            onClickCapture={close}
+          >
+            <Icon name="box" />
+            Projets
+            <span className="count">{projectCount}</span>
+          </Link>
           <Link
             className="nav"
             href="/membres"

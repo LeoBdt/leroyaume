@@ -3,13 +3,8 @@ import { ROLES, type Role } from "../core/permissions";
 import type { MemberSummary } from "./api";
 import { formatAgo, formatDate, ROLE_LABELS } from "./labels";
 import { Link, navigate } from "./router";
+import { normalize } from "./search";
 import { Avatar, MemberTags, PageHead } from "./ui";
-
-const normalize = (text: string) =>
-  text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "");
 
 /** Raccourci à la souris : toute la ligne ouvre la fiche. Au clavier, c'est le lien du nom qui sert. */
 const openRow = (event: MouseEvent, id: string) => {

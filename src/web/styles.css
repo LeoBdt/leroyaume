@@ -72,8 +72,12 @@ a {
   color: inherit;
   text-decoration: none;
 }
+legend {
+  padding: 0;
+}
 fieldset {
   border: 0;
+  padding: 0;
   min-width: 0;
 }
 :focus-visible {
@@ -371,6 +375,7 @@ fieldset {
 }
 .cols {
   display: grid;
+  align-items: stretch;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 13px;
 }
@@ -780,8 +785,288 @@ tr.click:hover td {
   font-weight: 600;
   margin-bottom: 8px;
 }
-.modal p {
+.modal-body {
+  display: grid;
+  gap: 13px;
   color: var(--ink-2);
+}
+
+/* Projets */
+.ico {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 10px;
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+}
+.ico.lg {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  font-size: 19px;
+}
+.tone-0 {
+  background: #2c68d0;
+}
+.tone-1 {
+  background: #bf3529;
+}
+.tone-2 {
+  background: #1f6b3a;
+}
+.tone-3 {
+  background: #8a5a12;
+}
+.tone-4 {
+  background: #6b4fb3;
+}
+.tone-5 {
+  background: #3b3f48;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 13px;
+}
+.project {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.project:hover {
+  border-color: var(--line-2);
+}
+/* Toute la carte est cliquable, mais un seul lien est annoncé et atteint au clavier. */
+.project h2 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-lg);
+}
+.project h2 a:focus-visible {
+  outline: none;
+}
+.project h2 a:focus-visible::after {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.project h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.project .cell > div {
+  min-width: 0;
+}
+.link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.trunc {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project .desc {
+  flex: 1;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.project .foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 13px;
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.project .foot > .btn {
+  position: relative;
+}
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 13px;
+}
+.filters .inp {
+  max-width: 420px;
+  background: var(--surface);
+}
+.wrap {
+  flex-wrap: wrap;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+}
+.col > :last-child {
+  flex: 1;
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 21px;
+  overflow-x: auto;
+}
+.tab {
+  padding: 8px 13px;
+  font-weight: 500;
+  color: var(--soft);
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+.tab:hover {
+  color: var(--ink);
+}
+.tab[aria-current] {
+  color: var(--ink);
+  border-bottom-color: var(--gold);
+}
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+.stack {
+  display: grid;
+  gap: 13px;
+  align-content: start;
+}
+.field {
+  display: grid;
+  gap: 5px;
+}
+.field label,
+.legend {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.field .hint:empty {
+  display: none;
+}
+.hint.bad {
+  color: var(--bad);
+}
+textarea.inp {
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+}
+select.inp {
+  font: inherit;
+  color: inherit;
+}
+.addon {
+  display: flex;
+}
+.addon .inp {
+  border-radius: var(--r-sm) 0 0 var(--r-sm);
+}
+.addon span {
+  display: flex;
+  align-items: center;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-left: 0;
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  background: var(--surface-2);
+  color: var(--soft);
+  font: 13px var(--mono);
+}
+.stack .roles {
+  margin: 5px 0 0;
+}
+.rows {
+  list-style: none;
+  padding: 0;
+}
+.rows > li {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+.rows > li:last-child {
+  padding-bottom: 0;
+}
+.rows .t {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rows small {
+  display: block;
+  font-size: 13px;
+  color: var(--soft);
+}
+.rows a {
+  font-weight: 600;
+}
+.team td .inp {
+  width: auto;
+}
+.adder {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 13px 21px 21px;
+  border-top: 1px solid var(--line);
+}
+.adder .field {
+  flex: 1;
+  min-width: 144px;
+}
+.card.flush > h2 {
+  padding: 21px 21px 0;
+}
+.sensitive {
+  display: grid;
+  gap: 13px;
+  justify-items: start;
+  align-content: start;
+}
+.sensitive h2 {
+  margin: 0;
+}
+.sensitive p {
+  color: var(--soft);
+}
+.ident {
+  flex: 1 1 0;
+  min-width: 144px;
+}
+.preview {
+  display: flex;
+  flex-direction: column;
+}
+.preview .project {
+  background: var(--bg);
+}
+.preview .project:hover {
+  border-color: var(--line);
+}
+.preview .hint {
+  margin-top: 13px;
+}
+.tag.flex {
+  gap: 5px;
+}
+.tag .ic {
+  width: 13px;
+  height: 13px;
 }
 
 /* Connexion */
@@ -872,6 +1157,36 @@ tr.click:hover td {
   .stat {
     min-height: 0;
   }
+  /* Seules les deux dernières étapes du fil d'Ariane tiennent. */
+  .crumbs > span:not(:nth-last-child(-n + 2)),
+  .crumbs > span:nth-last-child(2):not(:first-child) > .ic {
+    display: none;
+  }
+  .team thead,
+  .team td:nth-child(3) {
+    display: none;
+  }
+  .team tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 13px 21px;
+    border-top: 1px solid var(--line);
+  }
+  .team td {
+    padding: 0;
+    border: 0;
+  }
+  .team td:first-child {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .team td:nth-child(2) {
+    order: 1;
+    flex-basis: 100%;
+    padding-left: 34px;
+  }
   /* Le journal passe en liste : l'action et son résultat, puis qui et quand. */
   .log thead {
     display: none;
@@ -904,6 +1219,7 @@ tr.click:hover td {
     flex-basis: 100%;
     order: 1;
   }
+  .filters .inp,
   .toolbar .inp {
     max-width: none;
   }

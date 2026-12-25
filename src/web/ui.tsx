@@ -1,8 +1,12 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import type { MemberSummary } from "./api";
 import { ROLE_LABELS } from "./labels";
+import { Link } from "./router";
 
 const ICONS = {
+  box: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
+  plus: "M12 5v14M5 12h14",
+  lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3",
   users: "M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0M3 20c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 15c2 .6 3 2.5 3 5",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2",
   chevron: "m9 6 6 6-6 6",
@@ -67,6 +71,18 @@ export const Avatar = ({ name, large = false }: { name: string; large?: boolean 
   </span>
 );
 
+/** Vignette d'un projet : ses initiales, sur une couleur tirée de son identifiant pour qu'elle ne change jamais. */
+export function ProjectIcon({ id, name, large = false }: { id: string; name: string; large?: boolean }) {
+  const tone = [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 6;
+  const words = name.split(/[\s-]+/).filter(Boolean);
+  const initials = words.length > 1 ? words.slice(0, 2).map((word) => [...word][0]) : [...name].slice(0, 2);
+  return (
+    <span className={`ico tone-${tone}${large ? " lg" : ""}`} aria-hidden="true">
+      {initials.join("").toUpperCase()}
+    </span>
+  );
+}
+
 export const Tag = ({ children }: { children: ReactNode }) => <span className="tag">{children}</span>;
 export const Pill = ({ tone, children }: { tone: "ok" | "bad" | "off" | "info"; children: ReactNode }) => (
   <span className={`pill ${tone}`}>{children}</span>
@@ -125,12 +141,44 @@ export function Switch(props: {
   );
 }
 
+/** Champ de formulaire : son étiquette, son aide, et l'erreur qui remplace l'aide. */
+export function Field(props: {
+  label: string;
+  hint?: ReactNode;
+  error?: string | null | undefined;
+  children: (field: { id: string; "aria-describedby": string; "aria-invalid": boolean }) => ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{props.label}</label>
+      {props.children({ id, "aria-describedby": `${id}-hint`, "aria-invalid": Boolean(props.error) })}
+      <p id={`${id}-hint`} className={props.error ? "hint bad" : "hint"}>
+        {props.error || props.hint}
+      </p>
+    </div>
+  );
+}
+
+export function Tabs({ label, items }: { label: string; items: { href: string; label: string; active: boolean }[] }) {
+  return (
+    <nav className="tabs" aria-label={label}>
+      {items.map((item) => (
+        <Link className="tab" key={item.href} href={item.href} aria-current={item.active ? "page" : undefined}>
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 /** Fenêtre de confirmation. S'ouvre à l'affichage, se ferme avec Échap. */
 export function Confirm(props: {
   title: string;
   children: ReactNode;
   action: string;
   danger?: boolean;
+  disabled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -139,12 +187,17 @@ export function Confirm(props: {
   return (
     <dialog ref={dialog} className="modal" aria-labelledby="confirm-title" onClose={props.onClose}>
       <h2 id="confirm-title">{props.title}</h2>
-      <p>{props.children}</p>
+      <div className="modal-body">{props.children}</div>
       <div className="form-foot">
         <button type="button" className="btn" onClick={props.onClose}>
           Annuler
         </button>
-        <button type="button" className={props.danger ? "btn pri danger" : "btn pri"} onClick={props.onConfirm}>
+        <button
+          type="button"
+          className={props.danger ? "btn pri danger" : "btn pri"}
+          disabled={props.disabled}
+          onClick={props.onConfirm}
+        >
           {props.action}
         </button>
       </div>

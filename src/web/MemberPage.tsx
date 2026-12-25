@@ -9,11 +9,12 @@ import {
   ROLES,
   type Role,
 } from "../core/permissions";
-import { type Member, type MemberChange, type MemberSummary, updateMember } from "./api";
-import { formatAgo, formatDate, PERMISSION_LABELS, ROLE_LABELS } from "./labels";
-import { Avatar, Confirm, MemberTags, Switch } from "./ui";
+import { type Member, type MemberChange, type MemberSummary, type Project, updateMember } from "./api";
+import { addressOf, formatAgo, formatDate, KIND_LABELS, PERMISSION_LABELS, ROLE_LABELS } from "./labels";
+import { Link } from "./router";
+import { Avatar, Confirm, MemberTags, ProjectIcon, Switch } from "./ui";
 
-type Props = { member: MemberSummary; me: Member; onUpdated: (member: MemberSummary) => void };
+type Props = { member: MemberSummary; me: Member; projects: Project[]; onUpdated: (member: MemberSummary) => void };
 
 const isDetailed = (member: MemberSummary): member is Member => member.permissions !== undefined;
 
@@ -174,14 +175,15 @@ function Rights({ member, me, onUpdated }: { member: Member; me: Member; onUpdat
           onConfirm={save}
           onClose={() => setConfirming(false)}
         >
-          Cette personne pourra modifier les droits d'autres membres ou les paramètres du site.
+          <p>Cette personne pourra modifier les droits d'autres membres ou les paramètres du site.</p>
         </Confirm>
       )}
     </section>
   );
 }
 
-export function MemberPage({ member, me, onUpdated }: Props) {
+export function MemberPage({ member, me, projects, onUpdated }: Props) {
+  const owned = projects.filter((project) => project.ownerId === member.id && project.deletedAt === null);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -205,7 +207,7 @@ export function MemberPage({ member, me, onUpdated }: Props) {
     <>
       <header className="head">
         <Avatar name={member.displayName} large />
-        <div>
+        <div className="ident">
           <h1>{member.displayName}</h1>
           <div className="flex">
             <span className="mono soft">@{member.username}</span>
@@ -233,21 +235,41 @@ export function MemberPage({ member, me, onUpdated }: Props) {
       )}
       <div className={isDetailed(member) ? "cols" : "cols one"}>
         {isDetailed(member) && <Rights key={member.id} member={member} me={me} onUpdated={onUpdated} />}
-        <section className="card" aria-labelledby="sheet-title">
-          <h2 id="sheet-title">Fiche</h2>
-          <dl className="kv">
-            <dt>Pseudo Discord</dt>
-            <dd className="mono">@{member.username}</dd>
-            <dt>Rôle</dt>
-            <dd>{ROLE_LABELS[member.role].name}</dd>
-            <dt>Accès</dt>
-            <dd>{member.suspended ? "Suspendu" : "Actif"}</dd>
-            <dt>Dernière connexion</dt>
-            <dd>{formatAgo(member.lastLoginAt)}</dd>
-            <dt>Arrivé le</dt>
-            <dd>{formatDate(member.createdAt)}</dd>
-          </dl>
-        </section>
+        <div className="col">
+          <section className="card" aria-labelledby="sheet-title">
+            <h2 id="sheet-title">Fiche</h2>
+            <dl className="kv">
+              <dt>Pseudo Discord</dt>
+              <dd className="mono">@{member.username}</dd>
+              <dt>Rôle</dt>
+              <dd>{ROLE_LABELS[member.role].name}</dd>
+              <dt>Accès</dt>
+              <dd>{member.suspended ? "Suspendu" : "Actif"}</dd>
+              <dt>Dernière connexion</dt>
+              <dd>{formatAgo(member.lastLoginAt)}</dd>
+              <dt>Arrivé le</dt>
+              <dd>{formatDate(member.createdAt)}</dd>
+            </dl>
+          </section>
+          <section className="card" aria-labelledby="projects-title">
+            <h2 id="projects-title">Projets</h2>
+            {owned.length > 0 ? (
+              <ul className="rows">
+                {owned.map((project) => (
+                  <li key={project.id}>
+                    <ProjectIcon id={project.id} name={project.name} />
+                    <div className="t">
+                      <Link href={`/projets/${project.id}`}>{project.name}</Link>
+                      <small>{addressOf(project) ?? KIND_LABELS[project.kind].name}</small>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="soft">Aucun projet pour le moment.</p>
+            )}
+          </section>
+        </div>
       </div>
       {confirming && (
         <Confirm
@@ -257,8 +279,10 @@ export function MemberPage({ member, me, onUpdated }: Props) {
           onConfirm={() => setSuspended(true)}
           onClose={() => setConfirming(false)}
         >
-          Cette personne est déconnectée tout de suite et ne peut plus revenir sur le site. Tu pourras rétablir son
-          accès quand tu veux.
+          <p>
+            Cette personne est déconnectée tout de suite et ne peut plus revenir sur le site. Tu pourras rétablir son
+            accès quand tu veux.
+          </p>
         </Confirm>
       )}
     </>

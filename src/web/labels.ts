@@ -1,4 +1,5 @@
 import type { Permission, Role } from "../core/permissions";
+import type { Kind, ProjectRole } from "../core/project-rules";
 import type { Activity, MemberSummary } from "./api";
 
 export const ROLE_LABELS: Record<Role, { name: string; hint: string }> = {
@@ -10,12 +11,32 @@ export const ROLE_LABELS: Record<Role, { name: string; hint: string }> = {
 export const PERMISSION_LABELS: Record<Permission, { name: string; hint: string }> = {
   "projects.create": { name: "Créer des projets", hint: "Dans la limite fixée pour cette personne." },
   "projects.manage_all": { name: "Gérer les projets des autres", hint: "Voir, déployer et régler tous les projets." },
-  "projects.delete_all": { name: "Supprimer les projets des autres", hint: "Action définitive." },
+  "projects.delete_all": {
+    name: "Supprimer les projets des autres",
+    hint: "Mettre à la corbeille, restaurer, effacer.",
+  },
   "members.suspend": { name: "Suspendre des Utilisateurs", hint: "Couper et rétablir leur accès au site." },
   "activity.view": { name: "Voir le journal", hint: "Toutes les actions faites sur le site." },
   "rights.manage": { name: "Gérer les rôles et les droits", hint: "Sans pouvoir donner un droit qu'on n'a pas." },
   "settings.manage": { name: "Gérer les paramètres du site", hint: "Hébergeurs, domaine et réglages généraux." },
 };
+
+export const KIND_LABELS: Record<Kind, { name: string; plural: string; hint: string }> = {
+  site: { name: "Site", plural: "Sites", hint: "Des pages qu'on ouvre dans un navigateur." },
+  api: { name: "API", plural: "API", hint: "Un service que d'autres programmes appellent." },
+  bot: { name: "Bot", plural: "Bots", hint: "Un programme qui vit sur Discord." },
+};
+
+export const PROJECT_ROLE_LABELS: Record<ProjectRole, { name: string; hint: string }> = {
+  lecteur: { name: "Lecteur", hint: "Voit tous les détails du projet." },
+  contributeur: { name: "Contributeur", hint: "Modifie aussi la fiche." },
+  gerant: { name: "Gérant", hint: "Gère aussi l'équipe et l'adresse." },
+  proprietaire: { name: "Propriétaire", hint: "Peut aussi céder ou supprimer le projet." },
+};
+
+export const DOMAIN = "leroyaume.fun";
+export const addressOf = (project: { subdomain: string | null }) =>
+  project.subdomain ? `${project.subdomain}.${DOMAIN}` : null;
 
 const DATE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 const RELATIVE = new Intl.RelativeTimeFormat("fr-FR", { numeric: "auto", style: "short" });
@@ -37,12 +58,49 @@ const REASONS: Record<string, string> = {
   own_rights: "ses propres droits",
   outranked: "personne plus gradée",
   cannot_grant: "droit non possédé",
+  owner_protected: "propriétaire protégé",
 };
 
-/** Raconte une ligne du journal en français. */
-export function describeActivity(entry: Activity, members: MemberSummary[]): { what: string; reason: string | null } {
+const FIELDS: Record<string, string> = {
+  name: "nom",
+  description: "description",
+  kind: "type",
+  repository: "dépôt",
+  subdomain: "adresse",
+  private: "visibilité",
+};
+
+function describeProject(action: string, detail: Record<string, unknown>, target: string): string {
+  const role = PROJECT_ROLE_LABELS[detail.teamRole as ProjectRole]?.name;
+  if (action === "project.create") return "projet créé";
+  if (action === "project.update") {
+    const fields = (Array.isArray(detail.fields) ? detail.fields : []).map((field) => FIELDS[field] ?? field);
+    return `fiche modifiée (${fields.join(", ")})`;
+  }
+  if (action === "project.team.set") return `${target} dans l'équipe comme ${role}`;
+  if (action === "project.team.remove") return `${target} hors de l'équipe`;
+  if (action === "project.transfer") return `projet cédé à ${target}`;
+  if (action === "project.trash") return "projet mis à la corbeille";
+  if (action === "project.restore") return "projet restauré";
+  if (action === "project.purge") return "projet effacé pour de bon";
+  return action;
+}
+
+/** Raconte une ligne du journal en français. Le nom du projet est omis quand on est déjà sur sa page. */
+export function describeActivity(
+  entry: Activity,
+  members: MemberSummary[],
+  onProjectPage = false,
+): { what: string; reason: string | null } {
   const detail = entry.detail ?? {};
   const target = members.find((member) => member.id === detail.member)?.displayName ?? "un membre";
+  const reason = typeof detail.reason === "string" ? (REASONS[detail.reason] ?? detail.reason) : null;
+  if (entry.action.startsWith("project.")) {
+    if (detail.hidden) return { what: "Action sur un projet privé", reason: null };
+    const what = describeProject(entry.action, detail, target);
+    const alone = onProjectPage || !entry.projectName;
+    return { what: alone ? what.charAt(0).toUpperCase() + what.slice(1) : `${entry.projectName} : ${what}`, reason };
+  }
   const parts: string[] = [];
   if (typeof detail.role === "string") {
     parts.push(`rôle ${ROLE_LABELS[detail.role as Role]?.name ?? detail.role}`);
@@ -55,5 +113,5 @@ export function describeActivity(entry: Activity, members: MemberSummary[]): { w
   }
   if (detail.hidden) parts.push("droits modifiés");
   const what = entry.action === "member.update" ? `${target} : ${parts.join(", ")}` : entry.action;
-  return { what, reason: typeof detail.reason === "string" ? (REASONS[detail.reason] ?? detail.reason) : null };
+  return { what, reason };
 }
