@@ -14,12 +14,13 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
    l'API HTTP et le serveur MCP n'en sont que des façades. Une action possible dans l'interface doit
    exister comme outil MCP, et inversement. Pas de logique métier dans une façade.
 2. **Hébergeurs en modules.** Chaque hébergeur implémente le même contrat (créer, déployer, lire l'état
-   et les journaux, définir les variables, rattacher un domaine, supprimer). Le cœur ne connaît aucun
+   et les journaux, lister les noms des variables, rattacher un domaine, supprimer). Le cœur ne connaît aucun
    hébergeur par son nom. Ajouter un hébergeur = ajouter un module, sans toucher aux projets existants.
 3. **Les services externes sont appelés par leur API**, avec un jeton au périmètre minimal. Les serveurs
    MCP des fournisseurs sont pour les agents interactifs, pas pour notre backend.
-4. **Droits vérifiés côté serveur**, à partir du rôle Discord du membre. Un agent hérite des droits de
-   son propriétaire, jamais plus. Les jetons Discord ne sont ni relayés ni exposés.
+4. **Droits vérifiés côté serveur**, à partir du rôle donné sur le site, sans lien avec les rôles Discord.
+   Un agent hérite des droits de son propriétaire, jamais plus. Les jetons Discord ne sont ni gardés, ni
+   relayés, ni exposés.
 5. **Tout est journalisé.** Chaque action qui modifie quelque chose écrit une ligne d'audit : qui
    (membre ou agent de quel membre), quoi, sur quel projet, résultat.
 
@@ -31,10 +32,10 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
   capture d'un tableau de bord. `pnpm secrets` refuse tout fichier qui ressemble à un secret et tourne à
   chaque push ; ses motifs sont eux-mêmes testés. Un secret poussé par erreur est considéré comme
   compromis : on le révoque tout de suite, on ne se contente pas de le retirer de l'historique.
-- **Variables d'environnement en écriture seule, pour tout le monde.** Une valeur saisie est transmise à
-  l'hébergeur du projet et n'est jamais stockée chez nous : on ne garde que son nom et sa date. Aucune
-  interface, API ou outil MCP ne permet de la relire, ni pour un membre ni pour un agent. On la remplace
-  ou on la supprime. Elle ne doit apparaître dans aucun journal, message d'erreur ou trace.
+- **Variables d'environnement : les noms seulement.** Le site montre quelles variables un projet utilise,
+  comme une documentation. Aucune interface, API ou outil MCP ne permet de lire, saisir ou modifier une
+  valeur, ni pour un membre ni pour un agent : elle se règle chez l'hébergeur. Aucune valeur n'est stockée
+  chez nous ni n'apparaît dans un journal, un message d'erreur ou une trace.
 - Les secrets du site (jetons des hébergeurs, clé de l'application GitHub, secret Discord) vivent dans
   le coffre de secrets de la plateforme, jamais dans la base ni dans le code, avec le périmètre minimal.
 - Chaque nouvelle dépendance se justifie dans la PR (ce qu'elle remplace, qui la maintient). Préférer
@@ -48,6 +49,18 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
   compris quand un agent les demande. Aucune route de modification n'est fusionnée sans test de ces trois points.
 - Les sous-domaines réservés (`www`, `admin`, `mail`, `mcp`, `api-interne`…) sont refusés à la création.
 - Toute entrée venue d'un dépôt de membre (nom, commande de build, journaux) est une donnée non fiable.
+
+## Membres et droits
+
+- Trois rôles : **Utilisateur** (par défaut, ses propres projets), **Admonce** (gère aussi les projets des
+  autres, suspend un Utilisateur, voit le journal), **Fullonce** (tout). Chaque droit s'ajoute ou se retire
+  ensuite par personne. La liste des droits et de ce que donne chaque rôle est dans `src/core/permissions.ts`.
+- 5 projets par personne par défaut, limite réglable pour chacun.
+- Les fondateurs (`FOUNDER_IDS`) ont tous les droits et personne ne peut y toucher.
+- On ne donne pas un droit qu'on n'a pas, on n'agit pas sur quelqu'un qui en a plus que soi, et on ne change
+  pas ses propres droits.
+- Une session dure 24 heures, sans prolongation : la reconnexion vérifie que la personne est toujours sur le
+  serveur Discord. Une suspension coupe l'accès tout de suite.
 
 ## Interface
 
@@ -91,6 +104,12 @@ alignements, les tailles de texte et les débordements. Les trois doivent rester
 - Une tâche n'est finie que vérifiée : tests verts et, pour l'interface, écran ouvert et essayé.
 - Un agent qui bute sur un choix structurant (dépendance, schéma, contrat d'un module) le signale
   au lieu de trancher seul.
+
+## Travailler à plusieurs
+
+- Un sujet = un worktree = une branche = une PR. Le worktree est supprimé une fois la PR fusionnée.
+- Une conversation d'agent devenue trop longue sur le même sujet reprend dans le même worktree. Ce qui doit
+  durer est écrit dans ce fichier ou dans la PR, pas seulement dans la conversation.
 
 ## Mise en ligne
 

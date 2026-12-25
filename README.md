@@ -18,6 +18,16 @@ pnpm db:migrate:local   # crée la base simulée sur ta machine
 pnpm dev                # affiche l'adresse locale du site
 ```
 
+Pour essayer la connexion Discord en local, crée un fichier `.env` (ignoré par git) avec :
+
+| Variable                | Valeur                                                            |
+| ----------------------- | ----------------------------------------------------------------- |
+| `DISCORD_CLIENT_SECRET` | Le secret de l'application Discord.                               |
+| `DISCORD_GUILD_ID`      | L'identifiant du serveur dont il faut être membre.                |
+| `FOUNDER_IDS`           | Les identifiants Discord des fondateurs, séparés par une virgule. |
+
+En ligne, ces valeurs sont dans le coffre de secrets de Cloudflare.
+
 Rien ne touche Cloudflare en développement ni en test : la base et le Worker sont simulés en local.
 
 ## Organisation du code
@@ -45,8 +55,25 @@ Rien ne touche Cloudflare en développement ni en test : la base et le Worker so
 | `pnpm test`      | Le Worker, dans le moteur de Cloudflare avec une base vide migrée, puis le détecteur de secrets et la mise en ligne. |
 | `pnpm build`     | Le site se construit.                                                                                                |
 
-Les tests du Worker couvrent l'état du site, les en-têtes de sécurité, le passage en HTTPS, le refus des requêtes venues d'une
-autre origine et le journal d'audit.
+Ce que couvrent les tests :
+
+| Fichier                       | Sujet                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------ |
+| `test/worker.spec.ts`         | État du site, en-têtes de sécurité, HTTPS, refus des autres origines, journal d'audit.     |
+| `test/auth.spec.ts`           | Connexion Discord (simulé), refus, pannes, durée et fermeture des sessions.                |
+| `test/rights.spec.ts`         | Rôles, réglage des droits, suspension, demandes simultanées, protection des modifications. |
+| `test/node/check-secrets.mjs` | Le détecteur de secrets reconnaît bien chaque type de secret.                              |
+| `test/node/deploy.mjs`        | La mise en ligne n'ouvre jamais une version cassée et remet la précédente en cas d'échec.  |
+
+## Connexion et droits
+
+La connexion passe par Discord et ne demande que deux choses : l'identité de la personne et sa présence sur
+le serveur. Le jeton Discord est révoqué aussitôt. Le site garde ensuite sa propre session, 24 heures, dans un
+cookie illisible par les scripts ; la base n'en contient que l'empreinte.
+
+Les droits se règlent sur le site, à partir de trois rôles. Les règles sont dans [`AGENTS.md`](AGENTS.md), leur
+code dans `src/core/permissions.ts` et `src/core/members.ts`. Chaque changement, refusé ou non, est écrit
+dans le journal.
 
 ## Intégration continue
 
@@ -59,7 +86,8 @@ La mise en ligne passe par la préproduction, puis la production. Pour chacune, 
 
 1. applique les migrations de la base ;
 2. installe la nouvelle version à côté de l'ancienne, sans aucun visiteur, et la contrôle en ligne ;
-3. l'ouvre au public seulement si elle répond bien : base, page d'accueil, interface et protections ;
+3. l'ouvre au public seulement si elle répond bien : base, page d'accueil, interface et protections, dont
+   le refus de montrer les membres sans connexion ;
 4. contrôle le site public, et remet la version précédente en cas d'échec.
 
 Si la préproduction échoue, la production n'est pas touchée. Le détail de chaque exécution est dans
