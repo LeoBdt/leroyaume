@@ -1,0 +1,41 @@
+name: Essai en préproduction
+
+# Lancé à la main depuis l'onglet Actions, sur la branche choisie. Met cette branche sur
+# preprod.leroyaume.fun pour l'essayer avant de fusionner. Ne touche jamais à la production.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Même file que « Mise en ligne » : jamais deux envois à la fois en préproduction, et chacun attend son tour.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  checks:
+    name: Contrôles
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Préproduction seulement
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Préproduction
+        run: pnpm run deploy:preprod
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -119,6 +119,8 @@ alignements, les tailles de texte et les débordements. Les trois doivent rester
   On ne publie jamais en contournant `scripts/deploy.mjs`.
 - Aucune interruption pendant une mise à jour : une migration de base reste compatible avec la version du
   code qui tourne encore, et un changement cassant se fait en deux mises en ligne.
+- Un changement important s'essaie en préproduction avant d'être fusionné, avec le flux « Essai en
+  préproduction ». Il ne touche jamais à la production.
 - Chaque flux d'intégration continue et chaque test est expliqué dans la documentation du dépôt.
 
 ## Choix techniques
