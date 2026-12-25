@@ -1,4 +1,5 @@
 import { type Activity, type AuditEntry, auditStatement, type Guard, listProjectActivity } from "./audit";
+import { linkRepository } from "./github";
 import { findMember, type Member } from "./members";
 import {
   type Access,
@@ -283,12 +284,18 @@ export async function createProject(db: D1Database, actor: Member, input: Projec
     await logRefusal(db, entry, "forbidden");
     throw new Refusal("forbidden");
   }
+  const link = await linkRepository(db, actor, input.repository);
+  if (!link) {
+    await logRefusal(db, entry, "repository_unavailable");
+    throw new Refusal("repository_unavailable");
+  }
   const revision = crypto.randomUUID();
   // La limite est comptée dans la même requête : deux créations simultanées ne la dépassent pas. La corbeille
   // compte aussi, sinon créer puis supprimer en boucle bloquerait autant d'adresses qu'on veut.
   const now = Date.now();
   const columns = Object.entries({
     ...toColumns(input),
+    ...link,
     id,
     owner_id: actor.id,
     revision,
@@ -361,7 +368,7 @@ async function demand(
   actor: Member,
   projectId: string,
   entry: Pick<AuditEntry, "action" | "detail">,
-  code: "forbidden" | "owner_protected" | "own_rights" = "forbidden",
+  code: "forbidden" | "owner_protected" | "own_rights" | "repository_unavailable" = "forbidden",
 ): Promise<void> {
   if (allowed) return;
   await logRefusal(db, { ...entry, actorId: actor.id, projectId }, code);
@@ -384,10 +391,13 @@ export async function updateProject(
     (Object.keys(managed).length === 0 || access.manage) &&
     (isPrivate === undefined || access.own);
   await demand(db, allowed, actor, id, entry);
+  // Un dépôt n'est rattaché que par quelqu'un qui peut y écrire : le site le déploiera avec ses propres accès.
+  const link = repository === undefined ? {} : await linkRepository(db, actor, repository);
+  await demand(db, link !== null, actor, id, entry, "repository_unavailable");
   if (managed.subdomain) await purgeExpired(db).run();
   // Changer de type remet « tourne en continu » à la valeur habituelle de ce type, sauf choix contraire.
   const typed = kind !== undefined && kind !== current.project.kind ? { alwaysOn: runsAlwaysOn(kind) } : {};
-  await apply(db, actor, current, entry, toColumns({ ...typed, ...change }));
+  await apply(db, actor, current, entry, { ...toColumns({ ...typed, ...change }), ...link });
   return (await load(db, actor, id)).project;
 }
 

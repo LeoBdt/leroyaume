@@ -2,7 +2,6 @@ import { type FormEvent, useState } from "react";
 import {
   BUILD_COMMAND_MAX,
   cleanBranch,
-  cleanRepository,
   cleanText,
   DESCRIPTION_MAX,
   KINDS,
@@ -14,6 +13,7 @@ import { transferProject, trashProject, updateProject } from "../api";
 import { deploymentOf } from "../deployment";
 import { addressOf, DOMAIN, KIND_LABELS } from "../labels";
 import { ProviderTag } from "../ProjectCard";
+import { RepositoryField } from "../Repository";
 import { Link, navigate } from "../router";
 import { Avatar, CardHead, Confirm, Field, Icon, Segments, Switch } from "../ui";
 import { type Context, NOUNS } from "./context";
@@ -33,17 +33,14 @@ function General({ details: { project }, settings, busy, act }: Context) {
   const cleaned = {
     name: cleanText(draft.name, 2, NAME_MAX),
     description: cleanText(draft.description, 0, DESCRIPTION_MAX),
-    repository: draft.repository.trim() ? cleanRepository(draft.repository) : null,
+    repository: draft.repository || null,
     branch: cleanBranch(draft.branch),
     buildCommand: draft.buildCommand.trim() ? cleanText(draft.buildCommand, 1, BUILD_COMMAND_MAX) : null,
   };
   const problems = {
     name: cleaned.name === null && `Entre 2 et ${NAME_MAX} caractères.`,
     description: cleaned.description === null && `${DESCRIPTION_MAX} caractères au maximum, sur une seule ligne.`,
-    repository:
-      Boolean(draft.repository.trim()) &&
-      !cleaned.repository &&
-      "Colle l'adresse du dépôt GitHub, ou écris compte/dépôt.",
+    repository: null,
     branch: cleaned.branch === null && "Ce n'est pas un nom de branche.",
     buildCommand: Boolean(draft.buildCommand.trim()) && !cleaned.buildCommand && "Une seule ligne.",
   };
@@ -84,7 +81,12 @@ function General({ details: { project }, settings, busy, act }: Context) {
           maxLength: DESCRIPTION_MAX,
           placeholder: "Une phrase pour les autres membres",
         })}
-        {input("repository", "Dépôt GitHub", edit, { ...code, placeholder: "compte/dépôt" })}
+        <RepositoryField
+          label="Dépôt GitHub"
+          value={draft.repository}
+          disabled={busy || !edit}
+          onChange={(repository, branch) => setDraft({ ...draft, repository, ...(manage && { branch }) })}
+        />
         <div className="pair">
           {input("branch", "Branche de production", manage, code)}
           {input("buildCommand", "Commande de build", manage, { ...code, placeholder: "détectée automatiquement" })}

@@ -1,4 +1,5 @@
 import { type ActivityQuery, listActivity } from "../core/audit";
+import { disconnectGithub, readGithub } from "../core/github";
 import { readHealth } from "../core/health";
 import { listMembers, type Member, parseMemberChange, updateMember } from "../core/members";
 import type { Permission } from "../core/permissions";
@@ -20,8 +21,9 @@ import {
 } from "../core/projects";
 import { Refusal, type RefusalCode } from "../core/refusal";
 import { closeSession, readSession, type Session } from "../core/sessions";
-import { finishLogin, founders, startLogin } from "./auth";
+import { finishLogin, founders, redirect, startLogin } from "./auth";
 import { clearCookie, readCookie, SESSION_COOKIE } from "./cookies";
+import { finishGithub, startGithub } from "./github";
 import { isAllowedOrigin, isSafeMethod } from "./security";
 
 /** Façade HTTP : traduit une requête en appel au cœur, sans logique métier. */
@@ -39,6 +41,7 @@ const STATUS: Record<RefusalCode, number> = {
   limit_reached: 409,
   subdomain_taken: 409,
   subdomain_reserved: 409,
+  repository_unavailable: 403,
   conflict: 409,
   too_many: 429,
 };
@@ -146,6 +149,20 @@ async function handleProjects(request: Request, env: Env, route: string, member:
   return null;
 }
 
+/** Compte GitHub de la personne connectée. */
+async function handleGithub(request: Request, env: Env, route: string, member: Member): Promise<Response | null> {
+  if (route === "GET /api/github") {
+    return json({ ...(await readGithub(env.DB, member)), installUrl: env.GITHUB_INSTALL_URL });
+  }
+  if (route === "GET /api/github/callback") return finishGithub(request, env, member);
+  if (route === "POST /api/github/connect") {
+    const { url, cookie } = await startGithub(request, env, member, await readJson(request));
+    return json({ url }, 200, { "Set-Cookie": cookie });
+  }
+  if (route === "DELETE /api/github") return disconnectGithub(env.DB, member).then(() => json({ ok: true }));
+  return null;
+}
+
 async function handlePrivate(request: Request, env: Env, route: string, session: Session): Promise<Response> {
   const { member, csrfToken } = session;
   if (route === "GET /api/me") return json({ member, csrfToken });
@@ -166,7 +183,8 @@ async function handlePrivate(request: Request, env: Env, route: string, session:
     const change = parseMemberChange(await readJson(request));
     return json({ member: visibleTo(member, await updateMember(env.DB, founders(env), member, target, change)) });
   }
-  const response = await handleProjects(request, env, route, member);
+  const response =
+    (await handleGithub(request, env, route, member)) ?? (await handleProjects(request, env, route, member));
   if (response) return response;
   throw new Refusal("not_found");
 }
@@ -179,6 +197,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (open) return open;
 
     const session = await readSession(env.DB, founders(env), readCookie(request, SESSION_COOKIE));
+    // Une navigation depuis GitHub après la fin de la session : la page de connexion, pas une erreur brute.
+    if (!session && route === "GET /api/github/callback") return redirect("/", []);
     if (!session) throw new Refusal("unauthenticated");
     if (!isSafeMethod(request.method) && request.headers.get("X-CSRF-Token") !== session.csrfToken) {
       return json({ error: "csrf_refused" }, 403);

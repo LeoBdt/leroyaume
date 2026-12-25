@@ -13,6 +13,7 @@ export default defineConfig(async () => {
             TEST_MIGRATIONS: migrations,
             DISCORD_CLIENT_SECRET: "secret-de-test",
             DISCORD_GUILD_ID: "900000000000000000",
+            GITHUB_CLIENT_SECRET: "secret-github-de-test",
             FOUNDER_IDS: "100000000000000001,100000000000000002",
           },
         },

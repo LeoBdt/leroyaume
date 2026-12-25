@@ -30,3 +30,14 @@ export async function signIn(role: Role = "utilisateur", id = String(next++)) {
 }
 
 export const errorOf = async (response: Response) => ((await response.json()) as { error?: string }).error;
+
+/** Relie un compte GitHub avec ces dépôts, sans passer par GitHub. */
+export async function giveRepositories(id: string, names: string[], syncedAt = Date.now()) {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM github_accounts WHERE member_id = ?").bind(id),
+    env.DB.prepare("INSERT INTO github_accounts VALUES (?, 1, 'compte', 1, ?)").bind(id, syncedAt),
+    ...names.map((name, index) =>
+      env.DB.prepare("INSERT INTO github_repositories VALUES (?, ?, 7, ?, 1, 'main')").bind(id, index + 1, name),
+    ),
+  ]);
+}

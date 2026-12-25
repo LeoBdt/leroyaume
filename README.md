@@ -18,12 +18,13 @@ pnpm db:migrate:local   # crée la base simulée sur ta machine
 pnpm dev                # affiche l'adresse locale du site
 ```
 
-Pour essayer la connexion Discord en local, crée un fichier `.env` (ignoré par git) avec :
+Pour essayer les connexions Discord et GitHub en local, crée un fichier `.env` (ignoré par git) avec :
 
 | Variable                | Valeur                                                            |
 | ----------------------- | ----------------------------------------------------------------- |
 | `DISCORD_CLIENT_SECRET` | Le secret de l'application Discord.                               |
 | `DISCORD_GUILD_ID`      | L'identifiant du serveur dont il faut être membre.                |
+| `GITHUB_CLIENT_SECRET`  | Le secret de l'application GitHub.                                |
 | `FOUNDER_IDS`           | Les identifiants Discord des fondateurs, séparés par une virgule. |
 
 En ligne, ces valeurs sont dans le coffre de secrets de Cloudflare.
@@ -63,6 +64,7 @@ Ce que couvrent les tests :
 | `test/auth.spec.ts`           | Connexion Discord (simulé), refus, pannes, durée et fermeture des sessions.                |
 | `test/rights.spec.ts`         | Rôles, réglage des droits, suspension, demandes simultanées, protection des modifications. |
 | `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.      |
+| `test/github.spec.ts`         | Liaison GitHub (simulé), dépôts autorisés, pannes, jeton révoqué et jamais gardé.          |
 | `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site.                                                   |
 | `test/node/check-secrets.mjs` | Le détecteur de secrets reconnaît bien chaque type de secret.                              |
 | `test/node/deploy.mjs`        | La mise en ligne n'ouvre jamais une version cassée et remet la précédente en cas d'échec.  |
@@ -82,6 +84,12 @@ dans le journal.
 Un projet a une fiche (nom, description, type, dépôt, adresse) et une équipe. L'adresse est un sous-domaine de
 `leroyaume.fun`, réservé dès la création et unique. Les droits de chaque rôle, la visibilité et la corbeille sont
 décrits dans [`AGENTS.md`](AGENTS.md) ; le code est dans `src/core/project-rules.ts` et `src/core/projects.ts`.
+
+## GitHub
+
+Un membre installe l'application GitHub du Royaume sur les dépôts de son choix, puis relie son compte. Le site lit
+la liste des dépôts où il peut écrire, puis révoque le jeton. Elle sert à choisir le dépôt d'un projet et se
+périme en 24 heures. L'application ne demande que la lecture du code. Le code est dans `src/core/github.ts`.
 
 ## Intégration continue
 

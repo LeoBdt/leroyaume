@@ -11,6 +11,7 @@ export type RefusalCode =
   | "limit_reached"
   | "subdomain_taken"
   | "subdomain_reserved"
+  | "repository_unavailable"
   | "conflict"
   | "too_many";
 

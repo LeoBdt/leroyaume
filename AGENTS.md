@@ -73,6 +73,8 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
   l'activité. Un projet privé répond comme un projet qui n'existe pas, et son nom est caché dans le journal.
 - Un projet supprimé reste 7 jours dans la corbeille, avec son adresse bloquée, et compte dans la limite.
   L'effacer avant demande d'écrire son nom.
+- Un dépôt n'est rattaché à un projet que par quelqu'un qui peut y écrire, prouvé par sa liste GitHub de moins de
+  24 heures. Le jeton GitHub qui sert à lire cette liste est révoqué aussitôt, jamais gardé.
 - Céder un projet demande que la personne soit dans l'équipe et qu'elle ait encore de la place.
 
 ## Interface

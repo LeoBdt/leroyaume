@@ -1205,6 +1205,14 @@ kbd {
 .address {
   font: 18px / 1.5 var(--mono);
 }
+.under {
+  margin-top: 8px;
+}
+.steps {
+  display: grid;
+  gap: 5px;
+  padding-left: 21px;
+}
 .para {
   margin-bottom: 13px;
 }
