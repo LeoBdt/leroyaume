@@ -38,7 +38,7 @@ describe("type deviné", () => {
 });
 
 describe("lecture d'un dépôt", () => {
-  const TOKEN = "acces-temporaire-de-test";
+  const TOKEN = "acces-de-test";
   const FILES = [
     { name: "package.json", type: "file", size: 90 },
     { name: "go.mod", type: "file", size: 9_000_000 },
@@ -109,7 +109,7 @@ describe("lecture d'un dépôt", () => {
     vi.mocked(globalThis.fetch).mockRestore();
     fakeGithub({ grant: 404 });
     expect((await inspect(who.cookie)).status).toBe(502);
-    expect(JSON.stringify(log.mock.calls)).not.toMatch(/forge|acces-temporaire/);
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/forge|acces-de-test/);
   });
 
   it("accepte un dépôt vide", async () => {
