@@ -77,11 +77,11 @@ dans le journal.
 
 ## Intégration continue
 
-| Flux                         | Déclenchement   | Rôle                                                             |
-| ---------------------------- | --------------- | ---------------------------------------------------------------- |
-| **Contrôles**                | Chaque PR       | Lance les contrôles ci-dessus. N'a accès à aucun secret.         |
-| **Mise en ligne**            | Push sur `main` | Relance les contrôles, puis publie le site.                      |
-| **Essai en préproduction**   | À la main       | Relance les contrôles, puis met une branche en préproduction.    |
+| Flux                       | Déclenchement   | Rôle                                                          |
+| -------------------------- | --------------- | ------------------------------------------------------------- |
+| **Contrôles**              | Chaque PR       | Lance les contrôles ci-dessus. N'a accès à aucun secret.      |
+| **Mise en ligne**          | Push sur `main` | Relance les contrôles, puis publie le site.                   |
+| **Essai en préproduction** | À la main       | Relance les contrôles, puis met une branche en préproduction. |
 
 La mise en ligne passe par la préproduction, puis la production. Pour chacune, `scripts/deploy.mjs` :
 
