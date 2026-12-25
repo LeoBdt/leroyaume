@@ -1,0 +1,153 @@
+import { type ReactNode, useEffect, useRef } from "react";
+import type { MemberSummary } from "./api";
+import { ROLE_LABELS } from "./labels";
+
+const ICONS = {
+  users: "M12 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0M3 20c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 15c2 .6 3 2.5 3 5",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2",
+  chevron: "m9 6 6 6-6 6",
+  down: "m6 9 6 6 6-6",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  logout: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
+  sun: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
+  moon: "M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z",
+};
+
+export function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+const PALETTE: Record<string, string> = {
+  D: "#4a2c06",
+  L: "#ffde87",
+  G: "#f2b632",
+  g: "#b87d19",
+  P: "#ffc0d0",
+  R: "#ff2e57",
+  r: "#b30f33",
+  W: "#d6ecff",
+  B: "#2e9bff",
+  b: "#0d5cc4",
+};
+const CROWN = [
+  ".DD...DD...DD.",
+  "DLGD.DLGD.DLGD",
+  "DLGD.DLGD.DLGD",
+  "DLGGDDLGDDLGGD",
+  "DLGGGGGGGGGGGD",
+  "DGGGGGGGGGGGGD",
+  "DgDDggDDggDDgD",
+  "DgPRggWBggPRgD",
+  "DgRrggBbggRrgD",
+  "DggggggggggggD",
+  ".DDDDDDDDDDDD.",
+];
+const PIXELS = CROWN.flatMap((row, y) =>
+  [...row].flatMap((key, x) => (key === "." ? [] : [{ x: x + 3, y: y + 4, fill: PALETTE[key] }])),
+);
+
+export function Logo({ bare = false }: { bare?: boolean }) {
+  return (
+    <svg viewBox={bare ? "3 4 14 11" : "0 0 20 20"} shapeRendering="crispEdges" role="img" aria-label="Logo du Royaume">
+      {!bare && <rect width="20" height="20" fill="#4a90e2" />}
+      {PIXELS.map(({ x, y, fill }) => (
+        <rect key={`${x}-${y}`} x={x} y={y} width="1.03" height="1.03" fill={fill} />
+      ))}
+    </svg>
+  );
+}
+
+export const Avatar = ({ name, large = false }: { name: string; large?: boolean }) => (
+  <span className={large ? "av lg" : "av"} aria-hidden="true">
+    {[...name][0]?.toUpperCase()}
+  </span>
+);
+
+export const Tag = ({ children }: { children: ReactNode }) => <span className="tag">{children}</span>;
+export const Pill = ({ tone, children }: { tone: "ok" | "bad" | "off" | "info"; children: ReactNode }) => (
+  <span className={`pill ${tone}`}>{children}</span>
+);
+
+export const MemberTags = ({ member }: { member: MemberSummary }) => (
+  <span className="flex">
+    <Tag>{member.founder ? "Fondateur" : ROLE_LABELS[member.role].name}</Tag>
+    {member.suspended && <Pill tone="bad">Suspendu</Pill>}
+  </span>
+);
+
+export function PageHead({ title, sub, children }: { title: string; sub: string; children?: ReactNode }) {
+  return (
+    <header className="head">
+      <div>
+        <h1>{title}</h1>
+        <p className="sub">{sub}</p>
+      </div>
+      {children}
+    </header>
+  );
+}
+
+/** `page` : l'avis tient lieu de page entière, son titre est donc celui de la page. */
+export const Notice = ({ title, page, children }: { title: string; page?: boolean; children?: ReactNode }) => (
+  <div className="card empty">
+    {page ? <h1>{title}</h1> : <strong>{title}</strong>}
+    {children}
+  </div>
+);
+
+export function Switch(props: {
+  label: string;
+  hint: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <label className="switch">
+      <input
+        type="checkbox"
+        role="switch"
+        checked={props.checked}
+        aria-checked={props.checked}
+        disabled={props.disabled}
+        onChange={(event) => props.onChange(event.target.checked)}
+      />
+      <i aria-hidden="true" />
+      <span>
+        <strong>{props.label}</strong>
+        <small>{props.hint}</small>
+      </span>
+    </label>
+  );
+}
+
+/** Fenêtre de confirmation. S'ouvre à l'affichage, se ferme avec Échap. */
+export function Confirm(props: {
+  title: string;
+  children: ReactNode;
+  action: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
+  return (
+    <dialog ref={dialog} className="modal" aria-labelledby="confirm-title" onClose={props.onClose}>
+      <h2 id="confirm-title">{props.title}</h2>
+      <p>{props.children}</p>
+      <div className="form-foot">
+        <button type="button" className="btn" onClick={props.onClose}>
+          Annuler
+        </button>
+        <button type="button" className={props.danger ? "btn pri danger" : "btn pri"} onClick={props.onConfirm}>
+          {props.action}
+        </button>
+      </div>
+    </dialog>
+  );
+}
