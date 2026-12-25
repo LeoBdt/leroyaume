@@ -204,7 +204,7 @@ describe("dépôt d'un projet", () => {
     call("/api/projects", {
       method: "POST",
       headers: who.headers,
-      body: JSON.stringify({ name: "Forge", kind: "site", repository }),
+      body: JSON.stringify({ name: "Forge", services: [{ name: "site", kind: "site" }], repository }),
     });
   const idOf = async (response: Response) => ((await response.json()) as { project: { id: string } }).project.id;
   const change = (who: Person, id: string, repository: string | null) =>

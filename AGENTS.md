@@ -72,6 +72,11 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
   dans `src/core/project-rules.ts` : le serveur et l'interface s'en servent tous les deux.
 - Un projet est visible par défaut : les autres membres en voient la fiche de base, jamais le dépôt, l'équipe ni
   l'activité. Un projet privé répond comme un projet qui n'existe pas, et son nom est caché dans le journal.
+- Un projet a de un à dix services : les programmes de son dépôt mis en ligne séparément (un site, une API, un bot),
+  chacun avec son type, son adresse, son dossier et sa construction. L'équipe, la visibilité, la branche et la
+  suppression restent communes au projet. Avec un seul service, l'interface n'en parle pas.
+- La détection (`src/core/detect.ts`) propose les services d'après les fichiers du dépôt, et la personne décide. Une
+  nouvelle organisation de dépôt s'ajoute avec son cas dans `test/detect.spec.ts`.
 - Un projet supprimé reste 7 jours dans la corbeille, avec son adresse bloquée, et compte dans la limite.
   L'effacer avant demande d'écrire son nom.
 - Un dépôt n'est rattaché à un projet que par quelqu'un qui peut y écrire, prouvé par sa liste GitHub de moins de

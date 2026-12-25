@@ -2,6 +2,7 @@ import { type FormEvent, useState } from "react";
 import {
   BUILD_COMMAND_MAX,
   cleanBranch,
+  cleanFolder,
   cleanText,
   DESCRIPTION_MAX,
   KINDS,
@@ -9,7 +10,7 @@ import {
   runsAlwaysOn,
   TRASH_DAYS,
 } from "../../core/project-rules";
-import { transferProject, trashProject, updateProject } from "../api";
+import { transferProject, trashProject, updateProject, updateService } from "../api";
 import { deploymentOf } from "../deployment";
 import { addressOf, DOMAIN, KIND_LABELS } from "../labels";
 import { ProviderTag } from "../ProjectCard";
@@ -19,13 +20,15 @@ import { Avatar, CardHead, Confirm, Field, Icon, Segments, Switch } from "../ui"
 import { type Context, NOUNS } from "./context";
 import { ReleaseAddress } from "./Domains";
 
-function General({ details: { project }, settings, busy, act }: Context) {
+function General({ details: { project }, settings, service, busy, act }: Context) {
+  const single = project.services.length === 1;
   const initial = {
     name: project.name,
     description: project.description,
     repository: project.repository ?? "",
     branch: settings.branch,
-    buildCommand: settings.buildCommand ?? "",
+    folder: service.folder ?? "",
+    buildCommand: service.buildCommand ?? "",
   };
   const [draft, setDraft] = useState(initial);
   const { edit, manage } = project.access;
@@ -35,6 +38,7 @@ function General({ details: { project }, settings, busy, act }: Context) {
     description: cleanText(draft.description, 0, DESCRIPTION_MAX),
     repository: draft.repository || null,
     branch: cleanBranch(draft.branch),
+    folder: cleanFolder(draft.folder),
     buildCommand: draft.buildCommand.trim() ? cleanText(draft.buildCommand, 1, BUILD_COMMAND_MAX) : null,
   };
   const problems = {
@@ -42,6 +46,7 @@ function General({ details: { project }, settings, busy, act }: Context) {
     description: cleaned.description === null && `${DESCRIPTION_MAX} caractères au maximum, sur une seule ligne.`,
     repository: null,
     branch: cleaned.branch === null && "Ce n'est pas un nom de branche.",
+    folder: cleaned.folder === null && "Ce n'est pas un dossier du dépôt.",
     buildCommand: Boolean(draft.buildCommand.trim()) && !cleaned.buildCommand && "Une seule ligne.",
   };
   const changed = Object.fromEntries(
@@ -70,7 +75,16 @@ function General({ details: { project }, settings, busy, act }: Context) {
   const code = { className: "inp mono", spellCheck: false, autoCapitalize: "none" };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (dirty && valid) act(() => updateProject(project.id, changed), "Réglages enregistrés");
+    if (!dirty || !valid) return;
+    const { folder, buildCommand, ...card } = changed;
+    const program = {
+      ...(typeof folder === "string" && { folder }),
+      ...(buildCommand !== undefined && { buildCommand }),
+    };
+    act(async () => {
+      if (Object.keys(card).length > 0) await updateProject(project.id, card);
+      if (Object.keys(program).length > 0) await updateService(project.id, service.id, program);
+    }, "Réglages enregistrés");
   };
   return (
     <section className="card" aria-labelledby="general-title">
@@ -89,8 +103,13 @@ function General({ details: { project }, settings, busy, act }: Context) {
         />
         <div className="pair">
           {input("branch", "Branche de production", manage, code)}
-          {input("buildCommand", "Commande de build", manage, { ...code, placeholder: "détectée automatiquement" })}
+          {single && input("folder", "Dossier", manage, { ...code, placeholder: "racine du dépôt" })}
         </div>
+        {single &&
+          input("buildCommand", "Commande de build ou Dockerfile", manage, {
+            ...code,
+            placeholder: "détecté automatiquement",
+          })}
         <div>
           <button type="submit" className="btn pri" disabled={busy || !edit || !dirty || !valid}>
             Enregistrer
@@ -101,26 +120,28 @@ function General({ details: { project }, settings, busy, act }: Context) {
   );
 }
 
-function Nature({ details: { project }, settings, busy, act }: Context) {
+function Nature(context: Context) {
+  const { details, service, busy, act } = context;
+  const { project } = details;
   const [removing, setRemoving] = useState(false);
-  const address = addressOf(project);
+  const address = addressOf(service);
   const locked = busy || !project.access.manage;
   return (
     <section className="card" aria-labelledby="nature-title">
       <CardHead id="nature-title" title="Nature du projet">
         <Segments
           label="Type"
-          value={project.kind}
+          value={service.kind}
           disabled={busy || !project.access.edit}
           options={KINDS.map((kind) => [kind, KIND_LABELS[kind].name] as const)}
           onChange={(kind) =>
-            kind !== project.kind &&
-            act(() => updateProject(project.id, { kind }), `Type du projet : ${KIND_LABELS[kind].name}`)
+            kind !== service.kind &&
+            act(() => updateService(project.id, service.id, { kind }), `Type du projet : ${KIND_LABELS[kind].name}`)
           }
         />
       </CardHead>
       <p className="soft para">
-        {KIND_LABELS[project.kind].hint} {runsAlwaysOn(project.kind) ? "Tourne en continu." : "Démarre à la demande."}{" "}
+        {KIND_LABELS[service.kind].hint} {runsAlwaysOn(service.kind) ? "Tourne en continu." : "Démarre à la demande."}{" "}
         Le type règle les deux propriétés ci-dessous, que tu peux ajuster.
       </p>
       <div className="stack">
@@ -138,17 +159,43 @@ function Nature({ details: { project }, settings, busy, act }: Context) {
         <Switch
           label="Tourne en continu"
           hint="Un processus toujours allumé, et pas seulement quand quelqu'un l'appelle. Exige un hébergeur qui le permet."
-          checked={settings.alwaysOn}
+          checked={service.alwaysOn ?? false}
           disabled={locked}
           onChange={(alwaysOn) =>
             act(
-              () => updateProject(project.id, { alwaysOn }),
+              () => updateService(project.id, service.id, { alwaysOn }),
               alwaysOn ? "Tourne maintenant en continu" : "Démarre maintenant à la demande",
             )
           }
         />
       </div>
-      {removing && <ReleaseAddress project={project} act={act} onClose={() => setRemoving(false)} />}
+      {removing && <ReleaseAddress {...context} onClose={() => setRemoving(false)} />}
+    </section>
+  );
+}
+
+/** Avec un seul service, ses réglages sont ici. Avec plusieurs, ils ont leur onglet. */
+function ServicesLink({ details: { project }, busy }: Context) {
+  const page = `/projets/${project.id}/services`;
+  const several = project.services.length > 1;
+  return (
+    <section className="card" aria-labelledby="services-title">
+      <CardHead id="services-title" title="Services">
+        <button
+          type="button"
+          className="btn sm"
+          disabled={busy || (!several && !project.access.manage)}
+          onClick={() => navigate(page)}
+        >
+          <Icon name={several ? "gear" : "plus"} />
+          {several ? "Régler les services" : "Ajouter un service"}
+        </button>
+      </CardHead>
+      <p className="soft">
+        {several
+          ? project.services.map(({ name }) => name).join(", ")
+          : "Un bot et son site, par exemple : chacun a son adresse et ses réglages."}
+      </p>
     </section>
   );
 }
@@ -168,7 +215,7 @@ function Automations({ details: { project }, settings, busy, act }: Context) {
       <CardHead id="automations-title" title="Automatismes" />
       <div className="stack">
         {flag("autoDeploy", "Déployer à chaque push", `Tout push sur ${settings.branch} lance un déploiement.`)}
-        {project.kind === "site" &&
+        {project.services.some(({ kind }) => kind === "site") &&
           flag("previews", "Aperçus de branches", "Chaque autre branche reçoit sa propre adresse temporaire.")}
         {flag("announce", "Annonces Discord", "Publie les mises en ligne et les échecs dans #projets.")}
       </div>
@@ -231,9 +278,10 @@ function Owner({ details: { project, team }, busy, act }: Context) {
   );
 }
 
-function Danger({ details: { project }, busy, act }: Context) {
+function Danger({ details: { project }, service, busy, act }: Context) {
+  const several = project.services.length > 1;
   const [asking, setAsking] = useState(false);
-  const address = addressOf(project);
+  const address = addressOf(service);
   const trash = async () => {
     setAsking(false);
     if (await act(() => trashProject(project.id))) navigate("/projets", true);
@@ -243,9 +291,10 @@ function Danger({ details: { project }, busy, act }: Context) {
       <CardHead id="danger-title" title="Zone sensible" />
       <div className="between">
         <div>
-          <strong>Arrêter le service</strong>
+          <strong>{several ? "Arrêter tous les services" : "Arrêter le service"}</strong>
           <p className="hint">
-            Coupe {NOUNS[project.kind].the}, garde {address && "l'adresse et "}les réglages.
+            Coupe {several ? "tout le projet" : NOUNS[service.kind].the}, garde{" "}
+            {address && (several ? "les adresses et " : "l'adresse et ")}les réglages.
           </p>
         </div>
         <button type="button" className="btn" disabled>
@@ -278,7 +327,11 @@ function Danger({ details: { project }, busy, act }: Context) {
         >
           <p>
             Il disparaît du site pour tout le monde. Tu peux le restaurer pendant {TRASH_DAYS} jours, puis il est effacé
-            pour de bon.{address && ` ${address} reste bloquée pendant ce temps.`}
+            pour de bon.
+            {address &&
+              (several
+                ? " Ses adresses restent bloquées pendant ce temps."
+                : ` ${address} reste bloquée pendant ce temps.`)}
           </p>
         </Confirm>
       )}
@@ -287,7 +340,7 @@ function Danger({ details: { project }, busy, act }: Context) {
 }
 
 export function Settings(context: Context) {
-  const { details, settings, busy, act } = context;
+  const { details, settings, service, busy, act } = context;
   const { project } = details;
   const { provider } = deploymentOf(project);
   return (
@@ -300,11 +353,13 @@ export function Settings(context: Context) {
             project.description,
             project.repository,
             settings.branch,
-            settings.buildCommand,
+            service.folder,
+            service.buildCommand,
           ])}
           {...context}
         />
-        <Nature {...context} />
+        {project.services.length === 1 && <Nature {...context} />}
+        <ServicesLink {...context} />
         <Automations {...context} />
       </div>
       <div className="col">

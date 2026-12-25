@@ -4,29 +4,31 @@ import { findMember, type Member } from "./members";
 import {
   type Access,
   accessOf,
-  BUILD_COMMAND_MAX,
   cleanBranch,
   cleanRepository,
   cleanText,
   DESCRIPTION_MAX,
-  isKind,
   isTeamRole,
-  type Kind,
   NAME_MAX,
   type ProjectRole,
-  runsAlwaysOn,
-  subdomainProblem,
   type TeamRole,
   TRASH_DAYS,
 } from "./project-rules";
 import { Refusal } from "./refusal";
+import {
+  catchUpServices,
+  insertService,
+  newId,
+  parseServices,
+  readServices,
+  SELECT_SERVICES,
+  type Service,
+  type ServiceInput,
+} from "./services";
 
-/** Comment le projet se construit et se met en ligne. */
+/** Comment le projet se met en ligne, pour tous ses services. */
 export interface ProjectSettings {
   branch: string;
-  /** `null` : détectée automatiquement. */
-  buildCommand: string | null;
-  alwaysOn: boolean;
   autoDeploy: boolean;
   previews: boolean;
   announce: boolean;
@@ -36,8 +38,8 @@ export interface Project {
   id: string;
   name: string;
   description: string;
-  kind: Kind;
-  subdomain: string | null;
+  /** Au moins un, le principal en premier. */
+  services: [Service, ...Service[]];
   private: boolean;
   ownerId: string;
   ownerName: string;
@@ -70,9 +72,7 @@ export interface ProjectDetails {
 export interface ProjectInput extends ProjectSettings {
   name: string;
   description: string;
-  kind: Kind;
   repository: string | null;
-  subdomain: string | null;
   private: boolean;
 }
 
@@ -80,9 +80,8 @@ interface Row {
   id: string;
   name: string;
   description: string;
-  kind: Kind;
+  services: string;
   repository: string | null;
-  subdomain: string | null;
   private: number;
   owner_id: string;
   owner_name: string;
@@ -91,22 +90,20 @@ interface Row {
   updated_at: number;
   deleted_at: number | null;
   branch: string;
-  build_command: string | null;
-  always_on: number;
   auto_deploy: number;
   previews: number;
   announce: number;
   team_role: TeamRole | null;
 }
 
-const SELECT = `SELECT p.*, o.display_name AS owner_name,
+const SELECT = `SELECT p.*, o.display_name AS owner_name, ${SELECT_SERVICES} AS services,
     (SELECT t.role FROM project_members t WHERE t.project_id = p.id AND t.member_id = ?1) AS team_role
   FROM projects p JOIN members o ON o.id = p.owner_id`;
 
 const trashLimit = () => Date.now() - TRASH_DAYS * 24 * 60 * 60 * 1000;
 
 /** Efface les projets restés trop longtemps dans la corbeille, ce qui libère leur adresse. */
-const purgeExpired = (db: D1Database) =>
+export const purgeExpired = (db: D1Database) =>
   db.prepare("DELETE FROM projects WHERE deleted_at IS NOT NULL AND deleted_at <= ?").bind(trashLimit());
 
 function toProject(row: Row, viewer: Member): Project {
@@ -119,8 +116,7 @@ function toProject(row: Row, viewer: Member): Project {
     id: row.id,
     name: row.name,
     description: row.description,
-    kind: row.kind,
-    subdomain: row.subdomain,
+    services: readServices(row.services, access.details),
     private: row.private === 1,
     ownerId: row.owner_id,
     ownerName: row.owner_name,
@@ -133,8 +129,6 @@ function toProject(row: Row, viewer: Member): Project {
       repository: row.repository,
       settings: {
         branch: row.branch,
-        buildCommand: row.build_command,
-        alwaysOn: row.always_on === 1,
         autoDeploy: row.auto_deploy === 1,
         previews: row.previews === 1,
         announce: row.announce === 1,
@@ -145,15 +139,20 @@ function toProject(row: Row, viewer: Member): Project {
 
 /** Projets que la personne a le droit de voir, y compris ceux de la corbeille qu'elle peut restaurer. */
 export async function listProjects(db: D1Database, viewer: Member): Promise<Project[]> {
-  const [, found] = await db.batch<Row>([
+  const results = await db.batch<Row>([
     purgeExpired(db),
+    ...catchUpServices(db),
     db.prepare(`${SELECT} ORDER BY p.updated_at DESC`).bind(viewer.id),
   ]);
-  return (found?.results ?? []).map((row) => toProject(row, viewer)).filter((project) => project.access.view);
+  return (results.at(-1)?.results ?? []).map((row) => toProject(row, viewer)).filter((project) => project.access.view);
 }
 
 /** Un projet qu'on n'a pas le droit de voir et un projet qui n'existe pas donnent la même réponse. */
-async function load(db: D1Database, viewer: Member, id: string): Promise<{ project: Project; revision: string }> {
+export async function load(
+  db: D1Database,
+  viewer: Member,
+  id: string,
+): Promise<{ project: Project; revision: string }> {
   const row = await db
     .prepare(`${SELECT} WHERE p.id = ?2 AND (p.deleted_at IS NULL OR p.deleted_at > ?3)`)
     .bind(viewer.id, id, trashLimit())
@@ -187,13 +186,9 @@ export async function readProject(db: D1Database, viewer: Member, id: string): P
 const COLUMNS: Record<keyof ProjectInput, string> = {
   name: "name",
   description: "description",
-  kind: "kind",
   repository: "repository",
-  subdomain: "subdomain",
   private: "private",
   branch: "branch",
-  buildCommand: "build_command",
-  alwaysOn: "always_on",
   autoDeploy: "auto_deploy",
   previews: "previews",
   announce: "announce",
@@ -208,7 +203,7 @@ const toColumns = (change: Partial<ProjectInput>): Record<string, string | numbe
     ]),
   );
 
-const SWITCHES = ["private", "alwaysOn", "autoDeploy", "previews", "announce"] as const;
+const SWITCHES = ["private", "autoDeploy", "previews", "announce"] as const;
 const isSwitch = (key: string): key is (typeof SWITCHES)[number] => (SWITCHES as readonly string[]).includes(key);
 
 /** Vérifie la forme d'un projet, ou d'une partie de ses champs. Tout champ inconnu est refusé. */
@@ -220,56 +215,50 @@ export function parseProjectChange(input: unknown): Partial<ProjectInput> {
       const text = cleanText(value, key === "name" ? 2 : 0, key === "name" ? NAME_MAX : DESCRIPTION_MAX);
       if (text === null) throw new Refusal("invalid");
       change[key] = text;
-    } else if (key === "kind" && isKind(value)) change.kind = value;
-    else if (isSwitch(key) && typeof value === "boolean") change[key] = value;
+    } else if (isSwitch(key) && typeof value === "boolean") change[key] = value;
     else if (key === "branch") {
       const branch = cleanBranch(value);
       if (branch === null) throw new Refusal("invalid");
       change.branch = branch;
-    } else if (key === "buildCommand") {
-      const command = value === null ? null : cleanText(value, 1, BUILD_COMMAND_MAX);
-      if (command === null && value !== null) throw new Refusal("invalid");
-      change.buildCommand = command;
     } else if (key === "repository") {
       const repository = value === null ? null : cleanRepository(value);
       if (repository === null && value !== null) throw new Refusal("invalid");
       change.repository = repository;
-    } else if (key === "subdomain" && (value === null || typeof value === "string")) {
-      const problem = value === null ? null : subdomainProblem(value);
-      if (problem) throw new Refusal(problem === "reserved" ? "subdomain_reserved" : "invalid");
-      change.subdomain = value;
     } else throw new Refusal("invalid");
   }
   if (Object.keys(change).length === 0) throw new Refusal("invalid");
   return change;
 }
 
-export function parseProjectInput(input: unknown): ProjectInput {
-  const { name, kind, ...rest } = parseProjectChange(input);
-  if (name === undefined || kind === undefined) throw new Refusal("invalid");
+/** Un projet à créer, avec ses services. */
+export type NewProject = ProjectInput & { services: ServiceInput[] };
+
+export function parseProjectInput(input: unknown): NewProject {
+  const { services, ...card } = (input ?? {}) as { services?: unknown };
+  const { name, ...rest } = parseProjectChange(card);
+  if (name === undefined) throw new Refusal("invalid");
   return {
     description: "",
     repository: null,
-    subdomain: null,
     private: false,
     branch: "main",
-    buildCommand: null,
-    alwaysOn: runsAlwaysOn(kind),
     autoDeploy: true,
     previews: true,
     announce: true,
     ...rest,
     name,
-    kind,
+    services: parseServices(services),
   };
 }
 
-/** Exécute un lot. L'adresse est unique dans la base : deux demandes simultanées ne peuvent pas l'obtenir. */
+/** Exécute un lot. Une adresse est unique dans la base : deux demandes simultanées ne peuvent pas l'obtenir. */
 async function run(db: D1Database, statements: D1PreparedStatement[]): Promise<D1Result[]> {
   try {
     return await db.batch(statements);
   } catch (error) {
-    if (error instanceof Error && error.message.includes("projects.subdomain")) throw new Refusal("subdomain_taken");
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("services.subdomain")) throw new Refusal("subdomain_taken");
+    if (message.includes("services.name")) throw new Refusal("service_name_taken");
     throw error;
   }
 }
@@ -277,8 +266,8 @@ async function run(db: D1Database, statements: D1PreparedStatement[]): Promise<D
 const logRefusal = (db: D1Database, entry: Omit<AuditEntry, "outcome">, reason: string) =>
   auditStatement(db, { ...entry, outcome: "refused", detail: { ...entry.detail, reason } }).run();
 
-export async function createProject(db: D1Database, actor: Member, input: ProjectInput): Promise<Project> {
-  const id = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+export async function createProject(db: D1Database, actor: Member, input: NewProject): Promise<Project> {
+  const id = newId();
   const entry = { actorId: actor.id, action: "project.create" };
   if (!actor.permissions.includes("projects.create")) {
     await logRefusal(db, entry, "forbidden");
@@ -293,12 +282,15 @@ export async function createProject(db: D1Database, actor: Member, input: Projec
   // La limite est comptée dans la même requête : deux créations simultanées ne la dépassent pas. La corbeille
   // compte aussi, sinon créer puis supprimer en boucle bloquerait autant d'adresses qu'on veut.
   const now = Date.now();
+  const { services, ...card } = input;
   const columns = Object.entries({
-    ...toColumns(input),
+    ...toColumns(card),
+    kind: services[0]?.kind ?? null,
     ...link,
     id,
     owner_id: actor.id,
     revision,
+    services_revision: revision,
     created_at: now,
     updated_at: now,
   });
@@ -320,6 +312,7 @@ export async function createProject(db: D1Database, actor: Member, input: Projec
         actor.projectLimit,
       ),
     auditStatement(db, { ...entry, projectId: id, outcome: "ok" }, { table: "projects", id, revision }),
+    ...services.map((service) => insertService(db, service, { id, revision })),
   ]);
   if (written?.meta.changes !== 1) {
     const row = await db
@@ -336,7 +329,7 @@ export async function createProject(db: D1Database, actor: Member, input: Projec
  * droits de la personne ont changé depuis la lecture : la première requête pose la nouvelle révision, et les
  * suivantes ne font rien sans elle.
  */
-async function apply(
+export async function apply(
   db: D1Database,
   actor: Member,
   current: { project: Project; revision: string },
@@ -346,7 +339,12 @@ async function apply(
 ): Promise<void> {
   const { id } = current.project;
   const guard: Guard = { table: "projects", id, revision: crypto.randomUUID() };
-  const columns = Object.entries({ ...set, revision: guard.revision, updated_at: Date.now() });
+  const columns = Object.entries({
+    ...set,
+    revision: guard.revision,
+    services_revision: guard.revision,
+    updated_at: Date.now(),
+  });
   const applied = "EXISTS (SELECT 1 FROM projects WHERE id = ? AND revision = ?)";
   const [written] = await run(db, [
     db
@@ -362,7 +360,7 @@ async function apply(
 }
 
 /** Refuse et l'écrit dans le journal si la condition n'est pas remplie. */
-async function demand(
+export async function demand(
   db: D1Database,
   allowed: boolean,
   actor: Member,
@@ -383,8 +381,8 @@ export async function updateProject(
 ): Promise<Project> {
   const current = await load(db, actor, id);
   const { access } = current.project;
-  const { name, description, kind, repository, private: isPrivate, ...managed } = change;
-  const card = [name, description, kind, repository].some((value) => value !== undefined);
+  const { name, description, repository, private: isPrivate, ...managed } = change;
+  const card = [name, description, repository].some((value) => value !== undefined);
   const entry = { action: "project.update", detail: { fields: Object.keys(change) } };
   const allowed =
     (!card || access.edit) &&
@@ -394,10 +392,7 @@ export async function updateProject(
   // Un dépôt n'est rattaché que par quelqu'un qui peut y écrire : le site le déploiera avec ses propres accès.
   const link = repository === undefined ? {} : await linkRepository(db, actor, repository);
   await demand(db, link !== null, actor, id, entry, "repository_unavailable");
-  if (managed.subdomain) await purgeExpired(db).run();
-  // Changer de type remet « tourne en continu » à la valeur habituelle de ce type, sauf choix contraire.
-  const typed = kind !== undefined && kind !== current.project.kind ? { alwaysOn: runsAlwaysOn(kind) } : {};
-  await apply(db, actor, current, entry, { ...toColumns({ ...typed, ...change }), ...link });
+  await apply(db, actor, current, entry, { ...toColumns(change), ...link });
   return (await load(db, actor, id)).project;
 }
 

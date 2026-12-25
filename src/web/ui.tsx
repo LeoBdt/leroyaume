@@ -175,6 +175,19 @@ export const Code = ({ children }: { children: string }) => (
   </div>
 );
 
+/** Ce qu'on peut aussi demander à son agent. « Copier » attend que les agents puissent se connecter au site. */
+export const AgentCard = ({ children }: { children: string }) => (
+  <section className="card gold" aria-labelledby="agent-title">
+    <CardHead id="agent-title" title="Ou demande à ton agent">
+      <button type="button" className="btn sm" disabled>
+        <Icon name="copy" />
+        Copier
+      </button>
+    </CardHead>
+    <p>« {children} »</p>
+  </section>
+);
+
 /** `page` : l'avis tient lieu de page entière, son titre est donc celui de la page. */
 export const Notice = ({ title, page, children }: { title: string; page?: boolean; children?: ReactNode }) => (
   <div className="card empty">

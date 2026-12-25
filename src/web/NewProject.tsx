@@ -1,19 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { createProject, inspectRepository, type Member, type Project, type Repository } from "./api";
 import { DOMAIN } from "./labels";
-import { chooseKind, type Draft, EMPTY, ofRepository, problemsOf, toInput } from "./new-project/draft";
-import { KindStep, NameStep, RecapStep, RepositoryStep, typeLine } from "./new-project/Steps";
+import {
+  type Draft,
+  emptyDraft,
+  keptServices,
+  ofRepository,
+  problemsOf,
+  servicesReady,
+  toInput,
+  withDetection,
+} from "./new-project/draft";
+import { KindStep, NameStep, RecapStep, RepositoryStep, ServicesStep } from "./new-project/Steps";
 import { useGithub } from "./Repository";
 import { Link, navigate } from "./router";
-import { CardHead, Icon, PageHead } from "./ui";
+import { typeLine } from "./services/draft";
+import { AgentCard, CardHead, Icon, PageHead } from "./ui";
 
 const STEPS = ["Dépôt", "Type et hébergeur", "Nom et adresse", "Récapitulatif"];
+/** Avec plusieurs services, chacun choisit son adresse à la deuxième étape. */
+const STEPS_FOR_SEVERAL = ["Dépôt", "Services et hébergeur", "Nom", "Récapitulatif"];
 const LAST = STEPS.length - 1;
 
-function Stepper({ step, onGo }: { step: number; onGo: (step: number) => void }) {
+function Stepper({ steps, step, onGo }: { steps: string[]; step: number; onGo: (step: number) => void }) {
   return (
     <ol className="stepper" aria-label="Étapes">
-      {STEPS.map((name, index) => (
+      {steps.map((name, index) => (
         <li key={name} className={index < step ? "done" : undefined} aria-current={index === step ? "step" : undefined}>
           {index < step ? (
             <button type="button" aria-label={`Revenir à : ${name}`} onClick={() => onGo(index)}>
@@ -35,20 +47,25 @@ function Stepper({ step, onGo }: { step: number; onGo: (step: number) => void })
 }
 
 /** La même demande, à écrire à un agent. */
-function agentRequest({ repository, reachable, subdomain }: Draft, named: boolean): string {
-  const address = named && reachable && subdomain ? `, à l'adresse ${subdomain}.${DOMAIN}` : "";
+function agentRequest({ repository, services }: Draft, named: boolean): string {
+  const [{ reachable, subdomain }] = services;
+  const address =
+    named && services.length === 1 && reachable && subdomain ? `, à l'adresse ${subdomain}.${DOMAIN}` : "";
   return `Crée un projet dans le Royaume avec mon dépôt ${repository?.name ?? "toi/ton-depot"}${address}.`;
 }
 
 function Side({ draft, step, owner, quota }: { draft: Draft; step: number; owner: string; quota: string | null }) {
   const { repository } = draft;
-  const named = step > 1;
+  const kept = keptServices(draft);
+  const several = draft.services.length > 1;
+  const main = kept.find(({ reachable }) => reachable);
+  const named = several ? step > 0 : step > 1;
   const address = !repository
     ? "—"
-    : !draft.reachable
+    : !main
       ? "Aucune, pas nécessaire"
-      : named && draft.subdomain
-        ? `${draft.subdomain}.${DOMAIN}`
+      : named && main.subdomain
+        ? `${main.subdomain}.${DOMAIN}`
         : "—";
   return (
     <div className="col">
@@ -57,12 +74,14 @@ function Side({ draft, step, owner, quota }: { draft: Draft; step: number; owner
         <dl className="kv">
           <dt>Dépôt</dt>
           <dd className="mono">{repository?.name ?? "—"}</dd>
-          <dt>Type</dt>
-          <dd>{repository ? typeLine(draft) : "—"}</dd>
+          <dt>{several ? "Services" : "Type"}</dt>
+          <dd>
+            {!repository ? "—" : several ? kept.map(({ name }) => name).join(", ") || "—" : typeLine(draft.services[0])}
+          </dd>
           <dt>Hébergeur</dt>
           <dd>—</dd>
           <dt>Nom</dt>
-          <dd>{(named && draft.name.trim()) || "—"}</dd>
+          <dd>{(step > 1 && draft.name.trim()) || "—"}</dd>
           <dt>Adresse</dt>
           <dd className={address.includes(DOMAIN) ? "mono" : undefined}>{address}</dd>
           <dt>Branche</dt>
@@ -79,15 +98,7 @@ function Side({ draft, step, owner, quota }: { draft: Draft; step: number; owner
           )}
         </dl>
       </section>
-      <section className="card gold" aria-labelledby="agent-title">
-        <CardHead id="agent-title" title="Ou demande à ton agent">
-          <button type="button" className="btn sm" disabled>
-            <Icon name="copy" />
-            Copier
-          </button>
-        </CardHead>
-        <p>« {agentRequest(draft, named)} »</p>
-      </section>
+      <AgentCard>{agentRequest(draft, step > 1)}</AgentCard>
     </div>
   );
 }
@@ -103,13 +114,14 @@ export function NewProject({
 }) {
   const source = useGithub();
   const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const latest = useRef<number | null>(null);
 
+  const several = draft.services.length > 1;
   const problems = problemsOf(draft, projects);
   const owned = projects.filter((project) => project.ownerId === me.id).length;
   const full = !me.founder && owned >= me.projectLimit;
@@ -117,7 +129,8 @@ export function NewProject({
     full ||
     busy ||
     (step === 0 && (!draft.repository || reading)) ||
-    (step === 2 && Object.values(problems).some(Boolean));
+    (step === 1 && several && !servicesReady(draft, problems)) ||
+    (step === 2 && (Boolean(problems.name || problems.description) || !servicesReady(draft, problems)));
 
   const go = (next: number) => {
     setStep(next);
@@ -143,7 +156,7 @@ export function NewProject({
       const detection = await inspectRepository(repository.id);
       // Un autre dépôt a pu être choisi pendant la lecture.
       if (latest.current !== repository.id) return;
-      setDraft((current) => ({ ...current, detection, ...chooseKind(detection.kind ?? "site", detection) }));
+      setDraft((current) => withDetection(current, detection));
     } catch (failure) {
       if (latest.current !== repository.id) return;
       setError(`${(failure as Error).message} Tu peux continuer et choisir le type toi-même.`);
@@ -173,12 +186,12 @@ export function NewProject({
           Fullonce.
         </p>
       )}
-      <Stepper step={step} onGo={go} />
+      <Stepper steps={several ? STEPS_FOR_SEVERAL : STEPS} step={step} onGo={go} />
       <div className="cols">
         <section className="card wizard" aria-labelledby="step-title">
           <div className="step-body" ref={body} tabIndex={-1}>
             {step === 0 && <RepositoryStep {...props} projects={projects} source={source} onPick={pick} />}
-            {step === 1 && <KindStep {...props} />}
+            {step === 1 && (several ? <ServicesStep {...props} /> : <KindStep {...props} />)}
             {step === 2 && <NameStep {...props} />}
             {step === LAST && <RecapStep {...props} owner={me.displayName} />}
           </div>

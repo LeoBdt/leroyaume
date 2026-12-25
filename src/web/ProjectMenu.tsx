@@ -1,6 +1,6 @@
 import type { Project } from "./api";
 import { deploymentOf } from "./deployment";
-import { addressOf } from "./labels";
+import { addressOf, mainService } from "./labels";
 import { Popover } from "./Popover";
 import { Link } from "./router";
 import { Icon } from "./ui";
@@ -8,7 +8,7 @@ import { Icon } from "./ui";
 /** Le menu « ··· » d'un projet, le même en liste et en grille. */
 export function ProjectMenu({ project }: { project: Project }) {
   const page = `/projets/${project.id}`;
-  const address = addressOf(project);
+  const address = addressOf(mainService(project));
   const { edit, manage, remove } = project.access;
   const { provider, status } = deploymentOf(project);
   return (

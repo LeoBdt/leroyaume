@@ -8,18 +8,20 @@ export interface Detection {
   /** `null` si rien ne permet de trancher, ou si le dépôt contient des programmes de types différents. */
   kind: Kind | null;
   stack: string[];
-  /** Vrai si c'est un serveur qui doit rester allumé, même pour un site. */
-  alwaysOn: boolean;
-  buildCommand: string | null;
-  /** Les programmes trouvés dans des sous-dossiers, s'il y en a plusieurs. */
+  /** Ce qui peut être mis en ligne séparément. Vide si rien n'est reconnu. */
   programs: Program[];
 }
 
 export interface Program {
+  name: string;
+  /** Vide : la racine du dépôt. */
   folder: string;
   kind: Kind;
   stack: string[];
+  /** Vrai si c'est un serveur qui doit rester allumé, même pour un site. */
   alwaysOn: boolean;
+  /** Commande de build, ou chemin d'un Dockerfile. */
+  build: string | null;
 }
 
 export const DOCKER = "Docker détecté";
@@ -81,44 +83,78 @@ const LANGUAGES: { file: string; name: string; rules: Rule[] }[] = [
       [/spring-boot-starter-web/, "Spring", "api"],
     ] as Rule[],
   })),
+  {
+    file: "composer.json",
+    name: "PHP",
+    rules: [
+      [/"team-reflex\/discord-php"/, "Discord", "bot"],
+      [/"(laravel\/framework|symfony\/framework-bundle|slim\/slim)"/, "serveur web", "site"],
+    ],
+  },
 ];
 
 const MANIFESTS = new Set(["package.json", ...LANGUAGES.map(({ file }) => file)]);
+const COMPOSE = /^(docker-)?compose(\.[\w-]+)?\.ya?ml$/i;
+const DOCKERFILE = /^((.+\.)?dockerfile|dockerfile\..+)$/i;
 const SKIPPED = /(^|\/)(node_modules|vendor|docs?|tests?|examples?|fixtures|templates?)\//i;
-const MAX_MANIFESTS = 16;
+const SAFE_PATH = /^[\w./-]{1,100}$/;
+const MAX_DEPTH = 5;
+const MAX_FILES = 16;
 /** Une interface servie par son propre serveur : c'est un site, mais il doit rester allumé. */
 const INTERFACE = /^(react-dom|vue|svelte|preact|solid-js)$/;
+/** Dossiers dont le nom dit ce qu'ils contiennent, quand aucun fichier ne le dit. */
+const NAMED: [pattern: RegExp, kind: Kind][] = [
+  [/bot/i, "bot"],
+  [/api|back|server/i, "api"],
+  [/web|site|front|dashboard|panel|app/i, "site"],
+];
+const PAGES = /^(web|www|site|website|front|frontend|dashboard)$/i;
+/** Ce que l'hébergeur fournit (bases, serveurs d'entrée, sauvegardes), et ce qui ne sert pas en ligne. */
+const NOT_LIVE =
+  /postgres|mysql|maria|mongo|redis|valkey|minio|caddy|nginx|traefik|tunnel|cloudflared|backup|adminer|playwright|test|^dev$/i;
 
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 const fileOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+const depth = (path: string) => path.split("/").length;
+const usable = (path: string) =>
+  depth(path) <= MAX_DEPTH && !SKIPPED.test(path) && SAFE_PATH.test(path) && !path.includes("..");
+const nearest = (a: string, b: string) => depth(a) - depth(b) || a.localeCompare(b);
 
-/** Les fichiers à lire : à la racine, ou dans un dossier comme `apps/bot`. Les plus proches de la racine d'abord. */
+/** Les fichiers à lire : ceux qui listent des dépendances ou des conteneurs, les plus proches de la racine d'abord. */
 export function manifestsIn(paths: readonly string[]): string[] {
-  const depth = (path: string) => path.split("/").length;
-  return paths
-    .filter((path) => MANIFESTS.has(fileOf(path)) && depth(path) <= 3 && !SKIPPED.test(path))
-    .filter((path) => /^[\w./-]{1,120}$/.test(path) && !path.includes(".."))
-    .sort((a, b) => depth(a) - depth(b) || a.localeCompare(b))
-    .slice(0, MAX_MANIFESTS);
+  const readable = paths.filter(usable).sort(nearest);
+  const compose = readable.filter((path) => COMPOSE.test(fileOf(path))).slice(0, 1);
+  const manifests = readable.filter((path) => MANIFESTS.has(fileOf(path)));
+  return [...manifests.slice(0, MAX_FILES - compose.length), ...compose];
 }
 
-const usesDocker = (paths: readonly string[]) =>
-  paths.some(
-    (path) =>
-      path.split("/").length <= 3 &&
-      !SKIPPED.test(path) &&
-      /^((.+\.)?dockerfile(\..+)?|(docker-)?compose(\..+)?\.ya?ml)$/i.test(fileOf(path)),
-  );
+interface Package {
+  /** Dépendances dont le programme se sert, puis celles qui servent à le construire. */
+  used: string[];
+  tools: string[];
+  scripts: Record<string, unknown>;
+  workspaces: boolean;
+  /** Fait pour être importé par d'autres programmes, pas pour être lancé. */
+  library: boolean;
+}
 
-function readPackage(content: string): { names: string[]; build: boolean } {
+function readPackage(content: string, folder: string): Package {
+  const keys = (value: unknown) => (typeof value === "object" && value !== null ? Object.keys(value) : []);
   try {
-    const { dependencies, devDependencies, scripts } = JSON.parse(content) as Record<string, object | undefined>;
+    const data = JSON.parse(content) as Record<string, unknown>;
+    const scripts = (
+      typeof data.scripts === "object" && data.scripts !== null ? data.scripts : {}
+    ) as Package["scripts"];
+    const shared = /^(packages|libs?)\//.test(folder) && Boolean(data.main);
     return {
-      names: [...Object.keys(dependencies ?? {}), ...Object.keys(devDependencies ?? {})],
-      build: typeof (scripts as { build?: unknown } | undefined)?.build === "string",
+      used: keys(data.dependencies),
+      tools: keys(data.devDependencies),
+      scripts,
+      workspaces: Boolean(data.workspaces),
+      library: !scripts.start && (shared || Boolean(data.exports || data.module || data.types)),
     };
   } catch {
-    return { names: [], build: false };
+    return { used: [], tools: [], scripts: {}, workspaces: false, library: false };
   }
 }
 
@@ -128,61 +164,184 @@ function packageManager(files: ReadonlySet<string>): string {
   return files.has("bun.lock") || files.has("bun.lockb") ? "bun" : "npm";
 }
 
-type Found = Omit<Program, "folder">;
+type Found = Pick<Program, "kind" | "stack" | "alwaysOn">;
 
-/** Ce qu'un seul fichier de dépendances permet de reconnaître. */
-function recognize(file: string, content: string, page: boolean): Found | null {
-  if (file === "package.json") {
-    const { names } = readPackage(content);
-    const rule = NODE.find(([pattern]) => names.some((name) => pattern.test(name)));
-    if (!rule) return null;
-    const [, name, kind] = rule;
-    if (kind === "api" && (page || names.some((other) => INTERFACE.test(other)))) {
-      return { kind: "site", stack: [name, "interface web"], alwaysOn: true };
-    }
-    return { kind, stack: [name], alwaysOn: kind !== "site" };
+function recognizePackage(names: string[], page: boolean): Found[] {
+  const found: Found[] = [];
+  for (const [pattern, name, kind] of NODE) {
+    if (!names.some((other) => pattern.test(other))) continue;
+    const served = kind === "api" && (page || names.some((other) => INTERFACE.test(other)));
+    found.push(
+      served
+        ? { kind: "site", stack: [name, "interface web"], alwaysOn: true }
+        : { kind, stack: [name], alwaysOn: kind !== "site" },
+    );
   }
-  for (const { name, rules } of LANGUAGES.filter((language) => language.file === file)) {
-    const rule = rules.find(([pattern]) => pattern.test(content));
-    // Hors de Node.js, même un site est un serveur.
-    if (rule) return { kind: rule[2], stack: [name, rule[1]], alwaysOn: true };
+  return found;
+}
+
+/** Tout ce qu'un fichier de dépendances permet de reconnaître, le plus probable d'abord. */
+function recognize(path: string, content: string, paths: ReadonlySet<string>, monorepo: boolean): Found[] {
+  const folder = folderOf(path);
+  if (fileOf(path) === "package.json") {
+    const { used, tools, library, workspaces } = readPackage(content, folder);
+    // À la racine d'un dépôt à plusieurs paquets, les outils servent aux autres.
+    const shared = folder === "" && (monorepo || workspaces);
+    const found = recognizePackage(
+      shared ? used : [...used, ...tools],
+      paths.has(path.replace(/[^/]+$/, "index.html")),
+    );
+    return library && found[0]?.kind !== "bot" ? [] : found;
   }
-  return null;
+  return LANGUAGES.filter(({ file }) => file === fileOf(path)).flatMap(({ name, rules }) =>
+    rules
+      .filter(([pattern]) => pattern.test(content))
+      // Hors de Node.js, même un site est un serveur.
+      .map(([, tool, kind]) => ({ kind, stack: [name, tool], alwaysOn: true })),
+  );
+}
+
+const guessKind = (name: string): Kind | null => NAMED.find(([pattern]) => pattern.test(name))?.[1] ?? null;
+
+/** Un bot et un serveur web dans le même dossier : deux programmes seulement si chacun a son code à part. */
+function split(folder: string, [first, ...others]: Found[], paths: readonly string[]): (Found & { part?: string })[] {
+  if (!first) return [];
+  const other = first.kind === "bot" ? others.find(({ kind }) => kind !== "bot") : undefined;
+  if (!other) return [first];
+  const inside = paths
+    .filter((path) => path.startsWith(folder && `${folder}/`))
+    .map((path) => path.slice(folder ? folder.length + 1 : 0));
+  const part = (pattern: RegExp) => inside.map((path) => path.match(pattern)?.[2]).find(Boolean);
+  const bot = part(/^(src\/|app\/)?(bot)(\/|\.\w+$)/);
+  const server = part(/^(src\/|app\/)?(api|server|web|site|dashboard)(\/|\.\w+$)/);
+  return bot && server
+    ? [
+        { ...first, part: bot },
+        { ...other, part: server },
+      ]
+    : [first];
+}
+
+interface Container {
+  name: string;
+  /** `null` si rien ne le dit. */
+  folder: string | null;
+  dockerfile: string;
+}
+
+/** Lit la forme habituelle d'un fichier compose : le nom de chaque service construit ici, et d'où. */
+function readCompose(path: string, content: string): Container[] {
+  const lines = content.split(/\r?\n/).filter((line) => line.trim() && !/^\s*#/.test(line));
+  const start = lines.findIndex((line) => /^services:\s*(#.*)?$/.test(line));
+  if (start < 0) return [];
+  const indentOf = (line: string) => line.length - line.trimStart().length;
+  const step = indentOf(lines[start + 1] ?? "");
+  const found: { name: string; context?: string; dockerfile?: string }[] = [];
+  let building = false;
+  for (const line of lines.slice(start + 1)) {
+    const indent = indentOf(line);
+    if (indent < step || step === 0) break;
+    const [, key = "", value = ""] = line.trim().match(/^([\w.-]+):\s*["']?([^"'#\s]*)/) ?? [];
+    const current = found.at(-1);
+    if (indent === step) found.push({ name: key });
+    else if (current && key === "build") {
+      building = value === "";
+      if (value) current.context = value;
+      else current.context = ".";
+    } else if (current && building && (key === "context" || key === "dockerfile") && value) current[key] = value;
+    else if (indent <= step * 2) building = false;
+  }
+  const base = folderOf(path);
+  const join = (...parts: string[]) =>
+    parts
+      .flatMap((part) => part.split("/"))
+      .filter((part) => part && part !== ".")
+      .join("/");
+  return found
+    .filter(({ name, context }) => context !== undefined && /^[\w-]{1,30}$/.test(name) && !NOT_LIVE.test(name))
+    .map(({ name, context = "", dockerfile = "Dockerfile" }) => {
+      const folder = join(base, context);
+      return { name, folder, dockerfile: join(folder, dockerfile) };
+    });
 }
 
 /** `paths` : tous les fichiers du dépôt. `contents` : ceux de `manifestsIn`. */
 export function detect(paths: readonly string[], contents: Readonly<Record<string, string>>): Detection {
-  const root = new Set(paths.filter((path) => !path.includes("/")));
-  const docker = usesDocker(paths) ? [DOCKER] : [];
   const all = new Set(paths);
-  const byFolder = new Map<string, Found>();
-  for (const path of manifestsIn(paths)) {
-    const content = contents[path];
-    const found =
-      content === undefined ? null : recognize(fileOf(path), content, all.has(path.replace(/[^/]+$/, "index.html")));
-    if (found && !byFolder.has(folderOf(path))) byFolder.set(folderOf(path), found);
-  }
-  const atRoot = byFolder.get("");
-  byFolder.delete("");
-  const programs = [...byFolder].map(([folder, found]) => ({ folder, ...found }));
-  const build = contents["package.json"] !== undefined && readPackage(contents["package.json"]).build;
-  const manager = packageManager(root);
-  const buildCommand = build ? `${manager} run build` : null;
+  const clean = paths.filter(usable).sort(nearest);
+  const dockerfiles = clean.filter((path) => DOCKERFILE.test(fileOf(path)));
+  const docker = dockerfiles.length > 0 || clean.some((path) => COMPOSE.test(fileOf(path)));
+  const manager = packageManager(all);
+  const manifests = manifestsIn(paths);
+  // Le fichier de pnpm sert aussi à régler un dépôt simple : il faut d'autres paquets pour en faire un ensemble.
+  const packages = manifests.filter((path) => fileOf(path) === "package.json");
+  const monorepo = all.has("pnpm-workspace.yaml") && packages.length > 1;
+  const programs: Program[] = [];
+  const taken = (folder: string) => programs.some((program) => program.folder === folder);
 
-  if (programs.length > 1) {
-    const [first] = programs;
-    const same = programs.every(({ kind }) => kind === first?.kind);
-    const alwaysOn = programs.some((program) => program.alwaysOn);
-    return { kind: same && first ? first.kind : null, stack: docker, alwaysOn, buildCommand, programs };
+  const add = (folder: string, name: string, found: Found, build: string | null = null) => {
+    const base = name.replace(/[^\w-]/g, "").slice(0, 25) || found.kind;
+    let unique = base;
+    for (let n = 2; programs.some((program) => program.name.toLowerCase() === unique.toLowerCase()); n++)
+      unique = `${base}-${n}`;
+    programs.push({ name: unique, folder, ...found, build });
+  };
+
+  for (const path of manifests) {
+    const content = contents[path];
+    const folder = folderOf(path);
+    if (content === undefined || COMPOSE.test(fileOf(path)) || taken(folder)) continue;
+    const builds = fileOf(path) === "package.json" && typeof readPackage(content, folder).scripts.build === "string";
+    for (const { part, ...found } of split(folder, recognize(path, content, all, monorepo), clean)) {
+      add(folder, part ?? (fileOf(folder) || found.kind), found, builds ? `${manager} run build` : null);
+    }
   }
-  const only = atRoot ?? programs[0];
+
+  // Des pages seules : à la racine, ou à côté d'un programme d'un autre langage.
+  for (const path of clean.filter((entry) => fileOf(entry) === "index.html")) {
+    const folder = folderOf(path);
+    const plain = !clean.some(
+      (entry) => folderOf(entry) === folder && LANGUAGES.some(({ file }) => file === fileOf(entry)),
+    );
+    const alone = folder === "" ? programs.length === 0 : PAGES.test(folder);
+    if (plain && alone && !taken(folder))
+      add(folder, folder || "site", { kind: "site", stack: ["Pages HTML"], alwaysOn: false });
+  }
+
+  // Les conteneurs disent comment construire un programme déjà trouvé, ou en révèlent un autre.
+  const compose = Object.keys(contents).find((path) => COMPOSE.test(fileOf(path)));
+  const containers = compose ? readCompose(compose, contents[compose] ?? "") : [];
+  for (const path of dockerfiles) {
+    const file = fileOf(path);
+    // « Dockerfile » construit son dossier. « bot.Dockerfile » ne se rattache que par son nom.
+    const plain = file.toLowerCase() === "dockerfile";
+    const folder = plain ? folderOf(path) : null;
+    const name = folder !== null ? fileOf(folder) : file.replace(/\.?dockerfile\.?/i, "");
+    if (!containers.some(({ dockerfile }) => dockerfile === path)) containers.push({ name, folder, dockerfile: path });
+  }
+  for (const { name, folder, dockerfile } of containers) {
+    if (!dockerfiles.includes(dockerfile) || NOT_LIVE.test(name)) continue;
+    const same = programs.filter((program) => program.folder === folder);
+    const known =
+      programs.find((program) => program.name.toLowerCase() === name.toLowerCase()) ??
+      (same.length === 1 && (folder !== "" || programs.length === 1) ? same[0] : undefined);
+    // Un nom qui ne dit rien n'est pas une preuve : mieux vaut laisser la personne ajouter le service.
+    const kind = guessKind(name);
+    if (known) known.build = dockerfile;
+    else if (kind) add(folder ?? "", name, { kind, stack: [], alwaysOn: true }, dockerfile);
+  }
+
+  const kinds = new Set(programs.map(({ kind }) => kind));
+  const [only] = programs;
+  const badge = docker ? [DOCKER] : [];
   if (only) {
-    return { kind: only.kind, stack: [...only.stack, ...docker], alwaysOn: only.alwaysOn, buildCommand, programs: [] };
+    return {
+      kind: kinds.size === 1 ? only.kind : null,
+      stack: [...(programs.length === 1 ? only.stack : []), ...badge],
+      programs,
+    };
   }
-  const language = LANGUAGES.find(({ file }) => root.has(file))?.name;
-  const page = root.has("index.html");
-  const node = root.has("package.json") ? (manager === "bun" ? "Bun" : "Node.js") : null;
-  const name = node ?? language ?? (page ? "Pages HTML" : null);
-  const kind = page && !language ? "site" : null;
-  return { kind, stack: [...(name ? [name] : []), ...docker], alwaysOn: false, buildCommand, programs: [] };
+  const language = LANGUAGES.find(({ file }) => all.has(file))?.name;
+  const name = all.has("package.json") ? (manager === "bun" ? "Bun" : "Node.js") : language;
+  return { kind: null, stack: [...(name ? [name] : []), ...badge], programs };
 }

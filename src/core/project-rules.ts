@@ -17,6 +17,8 @@ export const TRASH_DAYS = 7;
 export const NAME_MAX = 40;
 export const DESCRIPTION_MAX = 200;
 export const BUILD_COMMAND_MAX = 200;
+export const SERVICE_NAME_MAX = 30;
+export const MAX_SERVICES = 10;
 
 /** Un site démarre quand on l'ouvre. Une API ou un bot reste allumé. */
 export const runsAlwaysOn = (kind: Kind): boolean => kind !== "site";
@@ -90,6 +92,15 @@ export function cleanBranch(value: unknown): string | null {
   const branch = value.trim();
   const valid = /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,99}$/.test(branch) && !/\.\.|\/\/|\/\.|[/.]$|\.lock(\/|$)/.test(branch);
   return valid ? branch : null;
+}
+
+/** Dossier d'un dépôt, sans chemin qui en sorte. Vide pour la racine. */
+export function cleanFolder(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 100) return null;
+  const folder = value.trim().replace(/^\.\/|\/$/g, "");
+  if (folder === "" || folder === ".") return "";
+  const valid = folder.split("/").every((part) => /^[\w.@-]+$/.test(part) && !/^\.+$|^-/.test(part));
+  return valid ? folder : null;
 }
 
 /** Adresses gardées pour le site, le courrier, et tout nom qui pourrait servir à tromper un membre. */

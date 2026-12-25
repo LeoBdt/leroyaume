@@ -4,6 +4,7 @@ import { inspectRepository } from "../core/github-app";
 import { readHealth } from "../core/health";
 import { listMembers, type Member, parseMemberChange, updateMember } from "../core/members";
 import type { Permission } from "../core/permissions";
+import { addService, removeService, updateService } from "../core/project-services";
 import {
   createProject,
   listProjects,
@@ -21,6 +22,7 @@ import {
   updateProject,
 } from "../core/projects";
 import { Refusal, type RefusalCode } from "../core/refusal";
+import { parseServiceChange, parseServiceInput } from "../core/services";
 import { closeSession, readSession, type Session } from "../core/sessions";
 import { finishLogin, founders, redirect, startLogin } from "./auth";
 import { clearCookie, readCookie, SESSION_COOKIE } from "./cookies";
@@ -42,6 +44,9 @@ const STATUS: Record<RefusalCode, number> = {
   limit_reached: 409,
   subdomain_taken: 409,
   subdomain_reserved: 409,
+  service_name_taken: 409,
+  service_limit: 409,
+  last_service: 409,
   repository_unavailable: 403,
   github_unavailable: 502,
   conflict: 409,
@@ -141,6 +146,18 @@ async function handleProjects(request: Request, env: Env, route: string, member:
       const { confirm } = ((await readJson(request)) ?? {}) as { confirm?: unknown };
       return purgeProject(db, member, id, confirm).then(done);
     }
+  }
+  if (rest === "/services" && method === "POST") {
+    return json({ project: await addService(db, member, id, parseServiceInput(await readJson(request))) }, 201);
+  }
+  const service = rest.match(/^\/services\/([0-9a-f]{16})$/)?.[1];
+  if (service && method === "PATCH") {
+    const change = parseServiceChange(await readJson(request));
+    return json({ project: await updateService(db, member, id, service, change) });
+  }
+  if (service && method === "DELETE") {
+    const { confirm } = ((await readJson(request)) ?? {}) as { confirm?: unknown };
+    return json({ project: await removeService(db, member, id, service, confirm) });
   }
   const target = rest.match(/^\/team\/(\d{5,25})$/)?.[1];
   if (target && method === "PUT") {

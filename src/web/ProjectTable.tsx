@@ -1,12 +1,12 @@
 import type { MouseEvent } from "react";
 import type { Project } from "./api";
 import { deploymentOf } from "./deployment";
-import { addressOf, KIND_LABELS } from "./labels";
-import { PrivateMark, ProviderTag, StatusPill } from "./ProjectCard";
+import { addressOf, mainService } from "./labels";
+import { KindTags, PrivateMark, ProviderTag, StatusPill } from "./ProjectCard";
 import { ProjectMenu } from "./ProjectMenu";
 import { Link, navigate } from "./router";
 import { TrashActions, TrashDelay } from "./Trash";
-import { Avatar, ProjectIcon, Tag } from "./ui";
+import { Avatar, ProjectIcon } from "./ui";
 
 const NONE = <span className="soft">—</span>;
 
@@ -35,6 +35,7 @@ export function ProjectTable({ projects, onChanged }: { projects: Project[]; onC
           <tbody>
             {projects.map((project) => {
               const { provider } = deploymentOf(project);
+              const address = addressOf(mainService(project));
               const trashed = project.deletedAt !== null;
               return (
                 <tr
@@ -61,11 +62,11 @@ export function ProjectTable({ projects, onChanged }: { projects: Project[]; onC
                     </div>
                   </td>
                   <td>
-                    <Tag>{KIND_LABELS[project.kind].name}</Tag>
+                    <span className="flex">
+                      <KindTags project={project} />
+                    </span>
                   </td>
-                  <td className="mono">
-                    {addressOf(project) ? <span className="trunc">{addressOf(project)}</span> : NONE}
-                  </td>
+                  <td className="mono">{address ? <span className="trunc">{address}</span> : NONE}</td>
                   <td>{provider ? <ProviderTag provider={provider} /> : NONE}</td>
                   <td>
                     <div className="cell nowrap">

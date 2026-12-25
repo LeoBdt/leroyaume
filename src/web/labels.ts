@@ -1,6 +1,6 @@
 import type { Permission, Role } from "../core/permissions";
 import type { Kind, ProjectRole } from "../core/project-rules";
-import type { Activity, MemberSummary } from "./api";
+import type { Activity, MemberSummary, Project } from "./api";
 
 export const ROLE_LABELS: Record<Role, { name: string; hint: string }> = {
   utilisateur: { name: "Utilisateur", hint: "Crée et gère ses propres projets." },
@@ -35,8 +35,11 @@ export const PROJECT_ROLE_LABELS: Record<ProjectRole, { name: string; hint: stri
 };
 
 export const DOMAIN = "leroyaume.fun";
-export const addressOf = (project: { subdomain: string | null }) =>
-  project.subdomain ? `${project.subdomain}.${DOMAIN}` : null;
+export const addressOf = (service: { subdomain: string | null }) =>
+  service.subdomain ? `${service.subdomain}.${DOMAIN}` : null;
+/** Le service que l'on montre quand il n'y a de la place que pour un : le premier qui a une adresse. */
+export const mainService = ({ services }: Pick<Project, "services">) =>
+  services.find(({ subdomain }) => subdomain) ?? services[0];
 
 const DATE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 const RELATIVE = new Intl.RelativeTimeFormat("fr-FR", { numeric: "auto", style: "short" });
@@ -70,7 +73,8 @@ const FIELDS: Record<string, string> = {
   subdomain: "adresse",
   private: "visibilité",
   branch: "branche",
-  buildCommand: "commande de build",
+  folder: "dossier",
+  buildCommand: "build",
   alwaysOn: "fonctionnement en continu",
   autoDeploy: "déploiement à chaque push",
   previews: "aperçus de branches",
@@ -80,10 +84,11 @@ const FIELDS: Record<string, string> = {
 function describeProject(action: string, detail: Record<string, unknown>, target: string): string {
   const role = PROJECT_ROLE_LABELS[detail.teamRole as ProjectRole]?.name;
   if (action === "project.create") return "projet créé";
-  if (action === "project.update") {
-    const fields = (Array.isArray(detail.fields) ? detail.fields : []).map((field) => FIELDS[field] ?? field);
-    return `fiche modifiée (${fields.join(", ")})`;
-  }
+  const fields = (Array.isArray(detail.fields) ? detail.fields : []).map((field) => FIELDS[field] ?? field).join(", ");
+  if (action === "project.update") return `fiche modifiée (${fields})`;
+  if (action === "project.service.add") return `service ${detail.service} ajouté`;
+  if (action === "project.service.update") return `service ${detail.service} modifié (${fields})`;
+  if (action === "project.service.remove") return `service ${detail.service} retiré`;
   if (action === "project.team.set") return `${target} dans l'équipe comme ${role}`;
   if (action === "project.team.remove") return `${target} hors de l'équipe`;
   if (action === "project.transfer") return `projet cédé à ${target}`;

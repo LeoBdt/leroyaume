@@ -5,10 +5,10 @@ import { type Context, NOUNS } from "./context";
 /** Déploiements, journaux et variables : ce qui se lit chez l'hébergeur. */
 
 /** Sans hébergeur, il n'y a rien à lancer. */
-export const DeployButton = () => (
+export const DeployButton = ({ all = false }: { all?: boolean }) => (
   <button type="button" className="btn gold" disabled>
     <Icon name="up" />
-    Déployer
+    {all ? "Tout déployer" : "Déployer"}
   </button>
 );
 
@@ -21,7 +21,7 @@ export const Deployments = () => (
   </section>
 );
 
-export function Logs({ details: { project } }: Context) {
+export function Logs({ service }: Context) {
   const [source, setSource] = useState<"run" | "build">("run");
   const [level, setLevel] = useState<"all" | "errors">("all");
   const [query, setQuery] = useState("");
@@ -67,7 +67,7 @@ export function Logs({ details: { project } }: Context) {
       </div>
       <section className="card" aria-label="Journal">
         <Empty icon="term" title="Aucune ligne à afficher">
-          {NOUNS[project.kind].The} n'a jamais été {project.kind === "api" ? "déployée" : "déployé"}.
+          {NOUNS[service.kind].The} n'a jamais été {service.kind === "api" ? "déployée" : "déployé"}.
         </Empty>
       </section>
       <p className="hint below">
