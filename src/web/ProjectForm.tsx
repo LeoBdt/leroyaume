@@ -23,16 +23,8 @@ export interface Draft {
 
 export const EMPTY_DRAFT: Draft = { name: "", description: "", kind: "site", repository: "", subdomain: "" };
 
-export const toDraft = (project: Project): Draft => ({
-  name: project.name,
-  description: project.description,
-  kind: project.kind,
-  repository: project.repository ?? "",
-  subdomain: project.subdomain ?? "",
-});
-
 /** Ce qui sera envoyé, sous la forme que le site attend. */
-export const toInput = (draft: Draft): Omit<ProjectInput, "private"> => ({
+export const toInput = (draft: Draft): Pick<ProjectInput, keyof Draft> => ({
   name: draft.name.trim(),
   description: draft.description.trim(),
   kind: draft.kind,
@@ -40,9 +32,20 @@ export const toInput = (draft: Draft): Omit<ProjectInput, "private"> => ({
   subdomain: draft.subdomain || null,
 });
 
+/** Ce qui empêche de prendre cette adresse, ou `null`. */
+export function subdomainMessage(value: string, projects: Project[], selfId?: string): string | null {
+  const problem = subdomainProblem(value);
+  if (problem === "invalid") {
+    return "De 3 à 32 lettres minuscules, chiffres ou tirets, sans tiret au début, à la fin ou doublé.";
+  }
+  if (problem === "reserved") return "Cette adresse est réservée par le Royaume.";
+  const taken = projects.some(({ id, subdomain }) => id !== selfId && subdomain === value);
+  return taken ? "Cette adresse est déjà prise." : null;
+}
+
 export type Problems = Partial<Record<keyof Draft, string>>;
 
-export function problemsOf(draft: Draft, projects: Project[], selfId?: string): Problems {
+export function problemsOf(draft: Draft, projects: Project[]): Problems {
   const problems: Problems = {};
   if (cleanText(draft.name, 2, NAME_MAX) === null) problems.name = `Entre 2 et ${NAME_MAX} caractères.`;
   if (cleanText(draft.description, 0, DESCRIPTION_MAX) === null) {
@@ -51,13 +54,8 @@ export function problemsOf(draft: Draft, projects: Project[], selfId?: string): 
   if (draft.repository.trim() && !cleanRepository(draft.repository)) {
     problems.repository = "Colle l'adresse du dépôt GitHub, ou écris compte/dépôt.";
   }
-  const problem = draft.subdomain ? subdomainProblem(draft.subdomain) : null;
-  if (problem === "invalid") {
-    problems.subdomain = "De 3 à 32 lettres minuscules, chiffres ou tirets, sans tiret au début, à la fin ou doublé.";
-  } else if (problem === "reserved") problems.subdomain = "Cette adresse est réservée par le Royaume.";
-  else if (draft.subdomain && projects.some(({ id, subdomain }) => id !== selfId && subdomain === draft.subdomain)) {
-    problems.subdomain = "Cette adresse est déjà prise.";
-  }
+  const address = draft.subdomain ? subdomainMessage(draft.subdomain, projects) : null;
+  if (address) problems.subdomain = address;
   return problems;
 }
 
@@ -67,7 +65,6 @@ export function ProjectForm(props: {
   /** Champs dont l'erreur s'affiche : on ne reproche rien avant la saisie. */
   touched: ReadonlySet<keyof Draft>;
   disabled: boolean;
-  addressLocked?: boolean;
   onChange: (change: Partial<Draft>) => void;
   onSubmit: () => void;
   children: ReactNode;
@@ -143,11 +140,7 @@ export function ProjectForm(props: {
       </Field>
       <Field
         label="Adresse (facultatif)"
-        hint={
-          props.addressLocked
-            ? "Seuls un Gérant ou le propriétaire peuvent la changer."
-            : "Réservée pour ce projet. Laisse vide s'il n'en a pas besoin, comme un bot."
-        }
+        hint="Réservée pour ce projet. Laisse vide s'il n'en a pas besoin, comme un bot."
         error={error("subdomain")}
       >
         {(field) => (
@@ -157,7 +150,7 @@ export function ProjectForm(props: {
               className="inp mono"
               value={draft.subdomain}
               maxLength={32}
-              disabled={disabled || props.addressLocked}
+              disabled={disabled}
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}

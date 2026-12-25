@@ -1,0 +1,21 @@
+import type { ProjectSettings } from "../../core/projects";
+import type { Member, MemberSummary, Project, ProjectDetails } from "../api";
+
+/** Ce que reçoit chaque onglet d'un projet. */
+export interface Context {
+  details: ProjectDetails;
+  /** Les réglages, que seule l'équipe reçoit. */
+  settings: ProjectSettings;
+  me: Member;
+  members: MemberSummary[];
+  projects: Project[];
+  busy: boolean;
+  /** Exécute une action puis relit le projet. Renvoie `true` si elle a réussi. */
+  act: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
+}
+
+export const NOUNS = {
+  site: { the: "le site", The: "Le site" },
+  api: { the: "l'API", The: "L'API" },
+  bot: { the: "le bot", The: "Le bot" },
+} as const;

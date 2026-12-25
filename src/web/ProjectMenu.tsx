@@ -17,10 +17,12 @@ export function ProjectMenu({ project }: { project: Project }) {
         <Icon name="box" />
         Ouvrir le projet
       </Link>
-      <button type="button" className="mi" disabled={!provider}>
-        <Icon name="term" />
-        Journaux
-      </button>
+      {project.access.details && (
+        <Link className="mi" href={`${page}/journaux`}>
+          <Icon name="term" />
+          Journaux
+        </Link>
+      )}
       {address || !manage ? (
         <button
           type="button"
@@ -32,9 +34,9 @@ export function ProjectMenu({ project }: { project: Project }) {
           Copier l'adresse
         </button>
       ) : (
-        <Link className="mi" href={`${page}/reglages`}>
+        <Link className="mi" href={`${page}/domaines`}>
           <Icon name="globe" />
-          Choisir une adresse
+          Adresse publique
         </Link>
       )}
       <hr />

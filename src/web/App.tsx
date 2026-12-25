@@ -6,7 +6,7 @@ import { MemberPage } from "./MemberPage";
 import { Members } from "./Members";
 import { NewProject } from "./NewProject";
 import { Privacy } from "./Privacy";
-import { ProjectPage, type ProjectTab } from "./ProjectPage";
+import { isProjectTab, PROJECT_TABS, ProjectPage } from "./ProjectPage";
 import { Projects } from "./Projects";
 import { navigate, usePath } from "./router";
 import { Shell } from "./Shell";
@@ -95,10 +95,10 @@ export function App() {
       </Shell>
     );
   }
-  const [, projectId, tab = ""] = path.match(/^\/projets\/([0-9a-f]{16})(?:\/(equipe|reglages))?$/) ?? [];
-  if (projectId) {
+  const [, projectId, tab = ""] = path.match(/^\/projets\/([0-9a-f]{16})(?:\/([a-z]+))?$/) ?? [];
+  if (projectId && isProjectTab(tab)) {
     const name = projects.find((project) => project.id === projectId)?.name ?? "Projet";
-    const page = { "": null, equipe: "Équipe", reglages: "Réglages" }[tab];
+    const page = tab ? PROJECT_TABS[tab].label : null;
     return (
       <Shell
         {...shell}
@@ -112,7 +112,7 @@ export function App() {
         <ProjectPage
           key={projectId}
           id={projectId}
-          tab={tab as ProjectTab}
+          tab={tab}
           me={me}
           members={members}
           projects={projects}
