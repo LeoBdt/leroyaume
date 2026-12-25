@@ -67,7 +67,7 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
 ## Projets
 
 - Quatre rôles dans un projet : **Lecteur** (voit les détails), **Contributeur** (modifie la fiche), **Gérant**
-  (gère l'équipe et l'adresse), **Propriétaire** (cède, rend privé, supprime). La règle complète est `accessOf`
+  (gère l'équipe, l'adresse et les réglages de déploiement), **Propriétaire** (cède, rend privé, supprime). La règle complète est `accessOf`
   dans `src/core/project-rules.ts` : le serveur et l'interface s'en servent tous les deux.
 - Un projet est visible par défaut : les autres membres en voient la fiche de base, jamais le dépôt, l'équipe ni
   l'activité. Un projet privé répond comme un projet qui n'existe pas, et son nom est caché dans le journal.

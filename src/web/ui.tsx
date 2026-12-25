@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { MemberSummary } from "./api";
 import { LOGO_BACKGROUND } from "./environment";
 import { ROLE_LABELS } from "./labels";
@@ -15,6 +15,13 @@ const ICONS = {
   menu: "M4 6h16M4 12h16M4 18h16",
   logout: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
   sun: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
+  ext: "M14 5h5v5M19 5l-8 8M11 7H5v12h12v-6",
+  edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
+  refresh: "M20 5v5h-5M4 19v-5h5M19 10a8 8 0 0 0-14-3M5 14a8 8 0 0 0 14 3",
+  trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
+  key: "M12 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0M11 12l9-9M16 7l3 3",
+  git: "M8.5 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M8.5 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M20.5 9a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M6 8.5v7M18 11.5c0 3-6 2-12 4",
+  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
   search: "M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0M16.5 16.5 21 21",
   bell: "M6 17v-6a6 6 0 0 1 12 0v6l2 1H4zM10 21h4",
   more: "M5 11h2v2H5zM11 11h2v2h-2zM17 11h2v2h-2z",
@@ -78,8 +85,8 @@ export function Logo({ bare = false }: { bare?: boolean }) {
   );
 }
 
-export const Avatar = ({ name, large = false }: { name: string; large?: boolean }) => (
-  <span className={large ? "av lg" : "av"} aria-hidden="true">
+export const Avatar = ({ name, size = "" }: { name: string; size?: "" | "sm" | "lg" }) => (
+  <span className={`av ${size}`} aria-hidden="true">
     {[...name][0]?.toUpperCase()}
   </span>
 );
@@ -120,6 +127,52 @@ export function PageHead({ title, sub, children }: { title: string; sub?: string
   );
 }
 
+/** Titre d'une carte, avec ce qui se place à sa droite. */
+export const CardHead = ({ id, title, children }: { id: string; title: ReactNode; children?: ReactNode }) => (
+  <div className="card-head">
+    <h2 id={id}>{title}</h2>
+    {children}
+  </div>
+);
+
+export const Empty = ({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) => (
+  <div className="empty">
+    <Icon name={icon} />
+    <strong>{title}</strong>
+    {children}
+  </div>
+);
+
+export const CopyButton = ({
+  text,
+  label = "Copier",
+  small = false,
+}: {
+  text: string;
+  label?: string;
+  small?: boolean;
+}) => {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+  return (
+    <button type="button" className={small ? "btn sm" : "btn"} onClick={copy}>
+      <Icon name="copy" />
+      <span aria-live="polite">{copied ? "Copié" : label}</span>
+    </button>
+  );
+};
+
+export const Code = ({ children }: { children: string }) => (
+  <div className="code">
+    <span>{children}</span>
+    <CopyButton text={children} small />
+  </div>
+);
+
 /** `page` : l'avis tient lieu de page entière, son titre est donc celui de la page. */
 export const Notice = ({ title, page, children }: { title: string; page?: boolean; children?: ReactNode }) => (
   <div className="card empty">
@@ -130,7 +183,7 @@ export const Notice = ({ title, page, children }: { title: string; page?: boolea
 
 export function Switch(props: {
   label: string;
-  hint: string;
+  hint: ReactNode;
   checked: boolean;
   disabled: boolean;
   onChange: (on: boolean) => void;
@@ -180,10 +233,11 @@ export function Segments<T extends string>(props: {
   label: string;
   value: T;
   options: Options<T>;
+  disabled?: boolean;
   onChange: (value: T) => void;
 }) {
   return (
-    <fieldset className="seg" aria-label={props.label}>
+    <fieldset className="seg" aria-label={props.label} disabled={props.disabled}>
       {props.options.map(([value, label]) => (
         <button type="button" key={value} aria-pressed={value === props.value} onClick={() => props.onChange(value)}>
           {label}
@@ -240,12 +294,27 @@ export function Search(props: {
   );
 }
 
-export function Tabs({ label, items }: { label: string; items: { href: string; label: string; active: boolean }[] }) {
+interface Tab {
+  href: string;
+  label: string;
+  active: boolean;
+  count?: number;
+}
+
+export function Tabs({ label, items }: { label: string; items: Tab[] }) {
+  const nav = useRef<HTMLElement>(null);
+  const active = items.find((item) => item.active)?.href;
+  // Sur un petit écran, la rangée défile : l'onglet ouvert reste visible.
+  useEffect(() => {
+    const tab = active && nav.current?.querySelector<HTMLElement>("[aria-current]");
+    if (nav.current && tab) nav.current.scrollLeft = tab.offsetLeft - nav.current.offsetLeft - 34;
+  }, [active]);
   return (
-    <nav className="tabs" aria-label={label}>
+    <nav ref={nav} className="tabs" aria-label={label}>
       {items.map((item) => (
         <Link className="tab" key={item.href} href={item.href} aria-current={item.active ? "page" : undefined}>
           {item.label}
+          {item.count !== undefined && <span className="count">{item.count}</span>}
         </Link>
       ))}
     </nav>

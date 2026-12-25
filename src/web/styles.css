@@ -10,6 +10,8 @@
   --line-2: #c9c6bb;
   --hover: #e8e6df;
   --gold: #f2b632;
+  --gold-ink: #6b4a00;
+  --gold-soft: #fbebc2;
   --crown: #4a90e2;
   --blue: #2c68d0;
   --blue-soft: #e0eafb;
@@ -35,6 +37,8 @@
   --soft: #a3a8b2;
   --line: #292d36;
   --line-2: #3a3f4a;
+  --gold-ink: #ffde87;
+  --gold-soft: #3a2e0e;
   --hover: #21252d;
   --blue: #82b1ff;
   --blue-soft: #182a47;
@@ -328,6 +332,11 @@ fieldset {
   pointer-events: none;
 }
 
+.btn.sm {
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
 /* Cartes */
 .card {
   background: var(--surface);
@@ -344,6 +353,30 @@ fieldset {
   font-size: 15px;
   font-weight: 600;
   margin-bottom: 13px;
+}
+.card.gold {
+  background: var(--gold-soft);
+  border-color: transparent;
+}
+.card.gold p {
+  color: var(--gold-ink);
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 13px;
+  min-height: 30px;
+  margin-bottom: 13px;
+}
+.card-head h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.card.flush > .card-head {
+  margin: 0;
+  padding: 13px 21px;
+  border-bottom: 1px solid var(--line);
 }
 .stats {
   display: grid;
@@ -380,6 +413,10 @@ fieldset {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 13px;
 }
+.cols.half {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 13px;
+}
 .cols.one {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -387,6 +424,13 @@ fieldset {
   text-align: center;
   padding: 34px 21px;
   color: var(--soft);
+}
+.empty > .ic {
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin: 0 auto 8px;
+  color: var(--line-2);
 }
 .empty h1,
 .empty strong {
@@ -455,6 +499,12 @@ fieldset {
   font-weight: 600;
   font-size: 13px;
   flex: none;
+}
+.av.sm {
+  width: 22px;
+  height: 22px;
+  font-size: 13px;
+  border-radius: 6px;
 }
 .av.lg {
   width: 52px;
@@ -1114,8 +1164,126 @@ kbd {
   gap: 13px;
   min-width: 0;
 }
-.col > :last-child {
+.col > :last-child,
+.col > .grow {
   flex: 1;
+}
+.col > .grow ~ :last-child {
+  flex: none;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+.code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font: 13px / 1.6 var(--mono);
+}
+.code > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.days {
+  display: flex;
+  gap: 3px;
+  margin: 13px 0 8px;
+}
+.days i {
+  flex: 1;
+  height: 22px;
+  background: var(--line);
+}
+.address {
+  font: 18px / 1.5 var(--mono);
+}
+.para {
+  margin-bottom: 13px;
+}
+.below {
+  margin-top: 13px;
+}
+.where {
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.measures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+}
+.measures strong {
+  display: block;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.kv .tag {
+  justify-self: start;
+  width: fit-content;
+}
+.hint .mono {
+  font-size: 13px;
+}
+.risky {
+  border-color: var(--bad-soft);
+}
+.risky .btn {
+  flex: none;
+}
+.end-group.center {
+  align-items: center;
+}
+.seg:disabled {
+  opacity: 0.6;
+}
+.split {
+  margin-top: 13px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.toast {
+  position: fixed;
+  right: 21px;
+  bottom: 21px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 377px;
+  padding: 8px 13px;
+  background: #15171c;
+  color: #edebe5;
+  border: 1px solid #292d36;
+  border-radius: var(--r-sm);
+  font-size: 14px;
+  box-shadow: var(--shadow);
+}
+.toast::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: #74d089;
+}
+.toast.bad::before {
+  background: #ff8577;
+}
+.toast button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
 }
 .tabs {
   display: flex;
@@ -1130,6 +1298,11 @@ kbd {
   color: var(--soft);
   border-bottom: 2px solid transparent;
   white-space: nowrap;
+}
+.tab .count {
+  margin-left: 5px;
+  font: 500 12px var(--mono);
+  color: var(--soft);
 }
 .tab:hover {
   color: var(--ink);
@@ -1364,7 +1537,8 @@ select.inp {
 }
 
 @media (max-width: 1100px) {
-  .cols {
+  .cols,
+  .cols.half {
     grid-template-columns: minmax(0, 1fr);
   }
   .cards {
@@ -1408,6 +1582,7 @@ select.inp {
   .page {
     padding: 21px 13px 55px;
   }
+  .pair,
   .stats,
   .roles {
     grid-template-columns: minmax(0, 1fr);
@@ -1416,9 +1591,21 @@ select.inp {
     min-height: 0;
   }
   /* Seules les deux dernières étapes du fil d'Ariane tiennent. */
-  .crumbs > span:not(:nth-last-child(-n + 2)),
-  .crumbs > span:nth-last-child(2):not(:first-child) > .ic {
+  .crumbs > span:not(:last-child),
+  .crumbs > span > .ic {
     display: none;
+  }
+  .crumbs > span,
+  .crumbs > span > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .head .acts {
+    margin-left: 0;
+  }
+  .between:has(> .address) {
+    flex-wrap: wrap;
   }
   /* La liste garde le projet, son état et son menu. */
   .projects table,

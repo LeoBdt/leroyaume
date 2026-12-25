@@ -16,6 +16,10 @@ export const isTeamRole = (value: unknown): value is TeamRole => TEAM_ROLES.incl
 export const TRASH_DAYS = 7;
 export const NAME_MAX = 40;
 export const DESCRIPTION_MAX = 200;
+export const BUILD_COMMAND_MAX = 200;
+
+/** Un site démarre quand on l'ouvre. Une API ou un bot reste allumé. */
+export const runsAlwaysOn = (kind: Kind): boolean => kind !== "site";
 
 /** Ce qu'une personne peut faire sur un projet. */
 export interface Access {
@@ -25,7 +29,7 @@ export interface Access {
   details: boolean;
   /** Modifier le nom, la description, le type et le dépôt. */
   edit: boolean;
-  /** Gérer l'équipe et l'adresse. */
+  /** Gérer l'équipe, l'adresse et les réglages de déploiement. */
   manage: boolean;
   /** Rendre privé ou public, céder le projet. */
   own: boolean;
@@ -78,6 +82,14 @@ export function cleanRepository(value: unknown): string | null {
     .replace(/\.git$/i, "");
   const [, name] = short.match(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/([A-Za-z0-9._-]{1,100})$/) ?? [];
   return name && !/^\.+$/.test(name) ? short : null;
+}
+
+/** Nom de branche accepté par git, sans les formes qui se liraient comme une option ou un chemin relatif. */
+export function cleanBranch(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const branch = value.trim();
+  const valid = /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,99}$/.test(branch) && !/\.\.|\/\/|\/\.|[/.]$|\.lock(\/|$)/.test(branch);
+  return valid ? branch : null;
 }
 
 /** Adresses gardées pour le site, le courrier, et tout nom qui pourrait servir à tromper un membre. */

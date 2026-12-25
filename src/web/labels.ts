@@ -30,7 +30,7 @@ export const KIND_LABELS: Record<Kind, { name: string; plural: string; hint: str
 export const PROJECT_ROLE_LABELS: Record<ProjectRole, { name: string; hint: string }> = {
   lecteur: { name: "Lecteur", hint: "Voit tous les détails du projet." },
   contributeur: { name: "Contributeur", hint: "Modifie aussi la fiche." },
-  gerant: { name: "Gérant", hint: "Gère aussi l'équipe et l'adresse." },
+  gerant: { name: "Gérant", hint: "Gère aussi l'équipe, l'adresse et les réglages." },
   proprietaire: { name: "Propriétaire", hint: "Peut aussi céder ou supprimer le projet." },
 };
 
@@ -68,6 +68,12 @@ const FIELDS: Record<string, string> = {
   repository: "dépôt",
   subdomain: "adresse",
   private: "visibilité",
+  branch: "branche",
+  buildCommand: "commande de build",
+  alwaysOn: "fonctionnement en continu",
+  autoDeploy: "déploiement à chaque push",
+  previews: "aperçus de branches",
+  announce: "annonces Discord",
 };
 
 function describeProject(action: string, detail: Record<string, unknown>, target: string): string {

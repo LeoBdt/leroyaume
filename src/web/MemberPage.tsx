@@ -206,7 +206,7 @@ export function MemberPage({ member, me, projects, onUpdated }: Props) {
   return (
     <>
       <header className="head">
-        <Avatar name={member.displayName} large />
+        <Avatar name={member.displayName} size="lg" />
         <div className="ident">
           <h1>{member.displayName}</h1>
           <div className="flex">
