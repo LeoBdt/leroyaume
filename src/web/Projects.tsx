@@ -1,16 +1,26 @@
 import { useState } from "react";
-import { KINDS, type Kind, TRASH_DAYS } from "../core/project-rules";
-import { type Member, type Project, purgeProject, restoreProject } from "./api";
-import { addressOf, KIND_LABELS } from "./labels";
+import { KINDS } from "../core/project-rules";
+import type { Member, Project } from "./api";
+import { deploymentOf, PROVIDER_NAMES, PROVIDERS, STATUSES } from "./deployment";
+import { KIND_LABELS } from "./labels";
 import { ProjectCard } from "./ProjectCard";
+import { ProjectMenu } from "./ProjectMenu";
+import { ProjectTable } from "./ProjectTable";
+import { type Filters, NO_FILTER, type Sort, selectProjects } from "./project-list";
 import { Link } from "./router";
-import { normalize } from "./search";
-import { Confirm, Field, Icon, PageHead } from "./ui";
+import { TrashActions, TrashDelay } from "./Trash";
+import { Icon, PageHead, Search, Segments, Select } from "./ui";
 
-type View = "tous" | "miens" | "corbeille";
+type View = "list" | "grid";
+const VIEW_KEY = "projects-view";
 
-const daysLeft = (project: Project) =>
-  Math.max(1, Math.ceil(((project.deletedAt ?? 0) - Date.now()) / 86_400_000 + TRASH_DAYS));
+function storedView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list";
+  } catch {
+    return "list"; // stockage bloqué par le navigateur
+  }
+}
 
 const NewButton = () => (
   <Link className="btn pri" href="/projets/nouveau">
@@ -18,81 +28,6 @@ const NewButton = () => (
     Nouveau projet
   </Link>
 );
-
-function Trashed({ project, onChanged }: { project: Project; onChanged: () => Promise<void> }) {
-  const [purging, setPurging] = useState(false);
-  const [typed, setTyped] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const act = async (action: () => Promise<unknown>) => {
-    setPurging(false);
-    setBusy(true);
-    setError(null);
-    try {
-      await action();
-      await onChanged();
-    } catch (failure) {
-      setError((failure as Error).message);
-      setBusy(false);
-    }
-  };
-  const days = daysLeft(project);
-
-  return (
-    <>
-      <ProjectCard
-        project={project}
-        foot={
-          <>
-            <span role={error ? "alert" : undefined}>{error ?? `Effacé dans ${days} jour${days > 1 ? "s" : ""}`}</span>
-            <span className="flex">
-              <button type="button" className="btn danger" disabled={busy} onClick={() => setPurging(true)}>
-                Effacer
-              </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={busy}
-                onClick={() => act(() => restoreProject(project.id))}
-              >
-                Restaurer
-              </button>
-            </span>
-          </>
-        }
-      />
-      {purging && (
-        <Confirm
-          title={`Effacer ${project.name} pour de bon ?`}
-          action="Effacer pour de bon"
-          danger
-          disabled={typed !== project.name}
-          onConfirm={() => act(() => purgeProject(project.id, typed))}
-          onClose={() => {
-            setPurging(false);
-            setTyped("");
-          }}
-        >
-          <p>
-            Sa fiche et son équipe disparaissent, et son adresse redevient libre. Personne ne pourra revenir en arrière.
-          </p>
-          <Field label={`Écris « ${project.name} » pour confirmer`}>
-            {(field) => (
-              <input
-                {...field}
-                className="inp"
-                value={typed}
-                autoComplete="off"
-                onChange={(event) => setTyped(event.target.value)}
-              />
-            )}
-          </Field>
-        </Confirm>
-      )}
-    </>
-  );
-}
 
 export function Projects({
   projects,
@@ -103,90 +38,135 @@ export function Projects({
   me: Member;
   onChanged: () => Promise<void>;
 }) {
-  const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<Kind | "tous">("tous");
-  const [wantedView, setView] = useState<View>("tous");
+  const [wanted, setFilters] = useState<Filters>(NO_FILTER);
+  const [sort, setSort] = useState<Sort>("recent");
+  const [view, setView] = useState<View>(storedView);
 
   const live = projects.filter((project) => project.deletedAt === null);
-  const trash = projects.filter((project) => project.deletedAt !== null);
-  // La corbeille vidée, son bouton disparaît : on revient à la liste.
-  const view = wantedView === "corbeille" && trash.length === 0 ? "tous" : wantedView;
-  const views: [View, string][] = [
-    ["tous", "Tous"],
-    ["miens", "Les miens"],
-    ...(trash.length > 0 ? ([["corbeille", `Corbeille (${trash.length})`]] as [View, string][]) : []),
-  ];
+  const trashed = projects.length - live.length;
+  // La corbeille vidée, son choix disparaît : on revient à la liste.
+  const filters: Filters = wanted.state === "trash" && trashed === 0 ? { ...wanted, state: "all" } : wanted;
+  const filter = (change: Partial<Filters>) => setFilters({ ...filters, ...change });
+  const active = Object.entries(NO_FILTER).some(([key, value]) => filters[key as keyof Filters] !== value);
 
-  const wanted = normalize(query);
-  const shown = (view === "corbeille" ? trash : live).filter(
-    (project) =>
-      (view !== "miens" || project.role !== null) &&
-      (kind === "tous" || project.kind === kind) &&
-      normalize(
-        `${project.name} ${project.description} ${addressOf(project) ?? ""} ${project.ownerName} ${project.repository ?? ""}`,
-      ).includes(wanted),
-  );
+  const shown = selectProjects(projects, filters, sort);
+  const online = live.filter((project) => deploymentOf(project).status === "ok").length;
   const canCreate = me.permissions.includes("projects.create");
-  const plural = live.length > 1 ? "s" : "";
+
+  const changeView = (next: View) => {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Le choix vaudra pour cette page seulement.
+    }
+  };
+
+  const count =
+    filters.state === "trash"
+      ? `${shown.length} dans la corbeille`
+      : `${shown.length}${active ? ` sur ${live.length}` : ""} projet${(active ? live.length : shown.length) > 1 ? "s" : ""} · ${online} en ligne`;
 
   return (
     <>
-      <PageHead title="Projets" sub={`${live.length} projet${plural}`}>
+      <PageHead title="Projets" sub={count}>
         {canCreate && (
           <div className="acts">
             <NewButton />
           </div>
         )}
       </PageHead>
-      {projects.length > 0 && (
-        <div className="filters">
-          <input
-            className="inp"
-            type="search"
-            placeholder="Chercher un nom, une adresse, un membre…"
-            aria-label="Chercher un projet"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
+      <div className="filters">
+        <Search
+          label="Filtrer les projets"
+          placeholder="Filtrer par nom, adresse, dépôt, membre…"
+          value={filters.query}
+          onChange={(query) => filter({ query })}
+        />
+        <Segments
+          label="Filtrer par hébergeur"
+          value={filters.provider}
+          options={[["all", "Tous"], ...PROVIDER_NAMES.map((name) => [name, PROVIDERS[name]] as const)]}
+          onChange={(provider) => filter({ provider })}
+        />
+        <div className="end-group">
+          <Select
+            label="Type"
+            value={filters.kind}
+            options={[["all", "Tous les types"], ...KINDS.map((name) => [name, KIND_LABELS[name].plural] as const)]}
+            onChange={(kind) => filter({ kind })}
           />
-          <fieldset className="seg" aria-label="Choisir les projets affichés">
-            {views.map(([value, label]) => (
-              <button type="button" key={value} aria-pressed={view === value} onClick={() => setView(value)}>
-                {label}
-              </button>
-            ))}
-          </fieldset>
-          <fieldset className="seg" aria-label="Filtrer par type">
-            {(["tous", ...KINDS] as const).map((value) => (
-              <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>
-                {value === "tous" ? "Tous les types" : KIND_LABELS[value].plural}
-              </button>
-            ))}
-          </fieldset>
+          <Select
+            label="État"
+            value={filters.state}
+            options={[
+              ["all", "Tous les états"],
+              ...(["ok", "bad", "off", "never"] as const).map((name) => [name, STATUSES[name].plural] as const),
+              ["mine", "Mes projets"],
+              ...(trashed > 0 ? ([["trash", `Corbeille (${trashed})`]] as const) : []),
+            ]}
+            onChange={(state) => filter({ state })}
+          />
+          <Select
+            label="Tri"
+            value={sort}
+            options={[
+              ["recent", "Plus récents"],
+              ["name", "Par nom"],
+              ["state", "Par état"],
+            ]}
+            onChange={setSort}
+          />
+          <Segments
+            label="Affichage"
+            value={view}
+            options={[
+              ["list", "Liste"],
+              ["grid", "Grille"],
+            ]}
+            onChange={changeView}
+          />
         </div>
-      )}
-      {shown.length > 0 ? (
-        <section className="cards" aria-label={view === "corbeille" ? "Projets dans la corbeille" : "Projets"}>
+      </div>
+      {shown.length === 0 ? (
+        <div className="card empty">
+          {active ? (
+            <>
+              <strong>Aucun projet ne correspond</strong>
+              <button type="button" className="btn" onClick={() => setFilters(NO_FILTER)}>
+                Effacer les filtres
+              </button>
+            </>
+          ) : (
+            <strong>Aucun projet</strong>
+          )}
+        </div>
+      ) : view === "list" ? (
+        <ProjectTable projects={shown} onChanged={onChanged} />
+      ) : (
+        <section className="cards" aria-label="Projets">
           {shown.map((project) =>
-            view === "corbeille" ? (
-              <Trashed key={project.id} project={project} onChanged={onChanged} />
+            project.deletedAt === null ? (
+              <ProjectCard
+                key={project.id}
+                project={project}
+                updatedAt={project.updatedAt}
+                menu={<ProjectMenu project={project} />}
+              />
             ) : (
-              <ProjectCard key={project.id} project={project} updatedAt={project.updatedAt} />
+              <ProjectCard
+                key={project.id}
+                project={project}
+                foot={
+                  <>
+                    <TrashDelay project={project} />
+                    <TrashActions project={project} onChanged={onChanged} />
+                  </>
+                }
+              />
             ),
           )}
         </section>
-      ) : (
-        <div className="card empty">
-          {projects.length === 0 ? (
-            <>
-              <strong>Aucun projet pour le moment</strong>
-              {canCreate ? "Crée le premier avec « Nouveau projet »." : "Les projets des membres apparaîtront ici."}
-            </>
-          ) : (
-            <>
-              <strong>Aucun projet ne correspond</strong>Essaie une autre recherche ou un autre filtre.
-            </>
-          )}
-        </div>
       )}
     </>
   );

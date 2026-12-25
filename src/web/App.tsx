@@ -58,11 +58,7 @@ export function App() {
   }
 
   const { me, members, projects } = state;
-  const shell = {
-    me,
-    memberCount: members.length,
-    projectCount: projects.filter((project) => project.deletedAt === null).length,
-  };
+  const shell = { me, members, projects };
   const id = path.match(/^\/membres\/(\d+)$/)?.[1];
   const member = members.find((candidate) => candidate.id === id);
 

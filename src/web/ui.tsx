@@ -15,10 +15,22 @@ const ICONS = {
   menu: "M4 6h16M4 12h16M4 18h16",
   logout: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
   sun: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
+  search: "M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0M16.5 16.5 21 21",
+  bell: "M6 17v-6a6 6 0 0 1 12 0v6l2 1H4zM10 21h4",
+  more: "M5 11h2v2H5zM11 11h2v2h-2zM17 11h2v2h-2z",
+  term: "M4 5h16v14H4zM8 10l3 2-3 2M13 15h4",
+  copy: "M9 9h11v11H9zM5 15V4h11",
+  globe: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
+  up: "M12 19V5M6 11l6-6 6 6",
+  pause: "M8 5v14M16 5v14",
+  gear: "M4 7h9M19 7h1M4 17h1M11 17h9M18.5 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M10.5 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0",
+  user: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21c0-4 4-6 8-6s8 2 8 6",
   moon: "M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z",
 };
 
-export function Icon({ name }: { name: keyof typeof ICONS }) {
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name }: { name: IconName }) {
   return (
     <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
       <path d={ICONS[name]} />
@@ -158,6 +170,73 @@ export function Field(props: {
         {props.error || props.hint}
       </p>
     </div>
+  );
+}
+
+type Options<T extends string> = readonly (readonly [value: T, label: string])[];
+
+/** Choix visibles côte à côte. */
+export function Segments<T extends string>(props: {
+  label: string;
+  value: T;
+  options: Options<T>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <fieldset className="seg" aria-label={props.label}>
+      {props.options.map(([value, label]) => (
+        <button type="button" key={value} aria-pressed={value === props.value} onClick={() => props.onChange(value)}>
+          {label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Choix dans un menu déroulant, à la largeur de son texte. */
+export function Select<T extends string>(props: {
+  label: string;
+  value: T;
+  options: Options<T>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <span className="select">
+      <select
+        className="inp"
+        aria-label={props.label}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value as T)}
+      >
+        {props.options.map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <Icon name="down" />
+    </span>
+  );
+}
+
+export function Search(props: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <span className="search">
+      <Icon name="search" />
+      <input
+        className="inp"
+        type="search"
+        placeholder={props.placeholder}
+        aria-label={props.label}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+      />
+    </span>
   );
 }
 

@@ -1,41 +1,52 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { logout, type Member } from "./api";
-import { Link } from "./router";
+import { type ReactNode, useEffect, useState } from "react";
+import type { Permission } from "../core/permissions";
+import { logout, type Member, type MemberSummary, type Project } from "./api";
+import { type Command, Palette } from "./Palette";
+import { Popover } from "./Popover";
+import { Link, navigate } from "./router";
 import { currentTheme, toggleTheme } from "./theme";
-import { Avatar, Icon, Logo } from "./ui";
+import { Avatar, Icon, type IconName, Logo } from "./ui";
+
+type Section = "projets" | "membres" | "journal";
+
+const PAGES: { section: Section; label: string; icon: IconName; permission?: Permission }[] = [
+  { section: "projets", label: "Projets", icon: "box" },
+  { section: "membres", label: "Membres", icon: "users" },
+  { section: "journal", label: "Journal", icon: "clock", permission: "activity.view" },
+];
+
+const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘ K" : "Ctrl K";
 
 interface Props {
   me: Member;
-  section: "projets" | "membres" | "journal" | null;
+  section: Section | null;
   crumbs: { label: string; href?: string }[];
-  projectCount: number;
-  memberCount: number;
+  projects: Project[];
+  members: MemberSummary[];
   children: ReactNode;
 }
 
-export function Shell({ me, section, crumbs, projectCount, memberCount, children }: Props) {
+export function Shell({ me, section, crumbs, projects, members, children }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
   const [theme, setTheme] = useState(currentTheme);
   const close = () => setMenuOpen(false);
-  const account = useRef<HTMLDetailsElement>(null);
+  const live = projects.filter((project) => project.deletedAt === null);
+  const counts: Partial<Record<Section, number>> = { projets: live.length, membres: members.length };
+  const pages = PAGES.filter(({ permission }) => !permission || me.permissions.includes(permission));
 
-  // Un clic ailleurs, un choix ou Échap referment les menus.
   useEffect(() => {
-    const closeAccount = () => account.current?.removeAttribute("open");
-    const onPointer = (event: PointerEvent) => {
-      if (!account.current?.contains(event.target as Node)) closeAccount();
-    };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      closeAccount();
-      setMenuOpen(false);
+      if (event.key === "Escape") setMenuOpen(false);
+      const typing = (event.target as Element).closest("input, textarea, select, dialog");
+      const combo = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k";
+      if (!combo && (event.key !== "/" || typing)) return;
+      event.preventDefault();
+      // Une fenêtre déjà ouverte attend une réponse : la recherche ne passe pas devant.
+      if (!document.querySelector("dialog[open]")) setSearching(true);
     };
-    document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   const page = crumbs.at(-1)?.label;
@@ -48,6 +59,44 @@ export function Shell({ me, section, crumbs, projectCount, memberCount, children
     location.assign("/");
   };
 
+  const commands: Command[] = [
+    ...(me.permissions.includes("projects.create")
+      ? [
+          {
+            id: "new",
+            label: "Nouveau projet",
+            kind: "action" as const,
+            icon: "plus" as const,
+            run: () => navigate("/projets/nouveau"),
+          },
+        ]
+      : []),
+    ...pages.map((entry) => ({
+      id: entry.section,
+      label: `Aller à ${entry.label}`,
+      kind: "page" as const,
+      icon: entry.icon,
+      run: () => navigate(`/${entry.section}`),
+    })),
+    { id: "me", label: "Ma fiche", kind: "page", icon: "user", run: () => navigate(`/membres/${me.id}`) },
+    ...live.map((project) => ({
+      id: project.id,
+      label: `Ouvrir ${project.name}`,
+      kind: "projet" as const,
+      icon: "box" as const,
+      run: () => navigate(`/projets/${project.id}`),
+    })),
+    ...members.map((member) => ({
+      id: member.id,
+      label: `Membre : ${member.displayName}`,
+      kind: "membre" as const,
+      icon: "user" as const,
+      run: () => navigate(`/membres/${member.id}`),
+    })),
+    { id: "theme", label: "Changer de thème", kind: "action", icon: "moon", run: () => setTheme(toggleTheme()) },
+    { id: "logout", label: "Se déconnecter", kind: "action", icon: "logout", run: leave },
+  ];
+
   return (
     <div className="app">
       <a className="skip" href="#contenu">
@@ -59,37 +108,19 @@ export function Shell({ me, section, crumbs, projectCount, memberCount, children
           Le Royaume
         </div>
         <nav aria-label="Navigation principale">
-          <Link
-            className="nav"
-            href="/projets"
-            aria-current={section === "projets" ? "page" : undefined}
-            onClickCapture={close}
-          >
-            <Icon name="box" />
-            Projets
-            <span className="count">{projectCount}</span>
-          </Link>
-          <Link
-            className="nav"
-            href="/membres"
-            aria-current={section === "membres" ? "page" : undefined}
-            onClickCapture={close}
-          >
-            <Icon name="users" />
-            Membres
-            <span className="count">{memberCount}</span>
-          </Link>
-          {me.permissions.includes("activity.view") && (
+          {pages.map((entry) => (
             <Link
+              key={entry.section}
               className="nav"
-              href="/journal"
-              aria-current={section === "journal" ? "page" : undefined}
+              href={`/${entry.section}`}
+              aria-current={section === entry.section ? "page" : undefined}
               onClickCapture={close}
             >
-              <Icon name="clock" />
-              Journal
+              <Icon name={entry.icon} />
+              {entry.label}
+              {counts[entry.section] !== undefined && <span className="count">{counts[entry.section]}</span>}
             </Link>
-          )}
+          ))}
         </nav>
       </aside>
       {menuOpen && <button type="button" className="scrim" aria-label="Fermer le menu" onClick={close} />}
@@ -112,40 +143,49 @@ export function Shell({ me, section, crumbs, projectCount, memberCount, children
               </span>
             ))}
           </nav>
+          <button type="button" className="searchbtn end-start" onClick={() => setSearching(true)}>
+            <Icon name="search" />
+            <span>Chercher ou lancer…</span>
+            <kbd>{SHORTCUT}</kbd>
+          </button>
           <button
             type="button"
-            className="btn icon ghost end-start"
+            className="btn icon ghost"
             aria-label={theme === "dark" ? "Passer en thème clair" : "Passer en thème sombre"}
             onClick={() => setTheme(toggleTheme())}
           >
             <Icon name={theme === "dark" ? "sun" : "moon"} />
           </button>
-          <details className="menu" ref={account}>
-            <summary className="btn ghost">
-              <Avatar name={me.displayName} />
-              <span className="who">{me.displayName}</span>
-              <Icon name="down" />
-            </summary>
-            <div className="pop">
-              <Link
-                className="mi"
-                href={`/membres/${me.id}`}
-                onClickCapture={() => account.current?.removeAttribute("open")}
-              >
-                <Icon name="users" />
-                Ma fiche
-              </Link>
-              <button type="button" className="mi" onClick={leave}>
-                <Icon name="logout" />
-                Se déconnecter
-              </button>
-            </div>
-          </details>
+          <Popover label="Notifications" button={<Icon name="bell" />} wide>
+            <strong className="pop-title">Notifications</strong>
+            <p className="none">Rien à signaler</p>
+          </Popover>
+          <Popover
+            label={`${me.displayName}, mon compte`}
+            className=""
+            button={
+              <>
+                <Avatar name={me.displayName} />
+                <span className="who">{me.displayName}</span>
+                <Icon name="down" />
+              </>
+            }
+          >
+            <Link className="mi" href={`/membres/${me.id}`}>
+              <Icon name="user" />
+              Ma fiche
+            </Link>
+            <button type="button" className="mi" onClick={leave}>
+              <Icon name="logout" />
+              Se déconnecter
+            </button>
+          </Popover>
         </div>
         <main className="page" id="contenu" tabIndex={-1}>
           {children}
         </main>
       </div>
+      {searching && <Palette commands={commands} onClose={() => setSearching(false)} />}
     </div>
   );
 }

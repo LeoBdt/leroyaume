@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import type { Project } from "./api";
+import { deploymentOf, PROVIDERS, type Provider, STATUSES } from "./deployment";
 import { addressOf, formatAgo, KIND_LABELS } from "./labels";
 import { Link } from "./router";
-import { Avatar, Icon, ProjectIcon, Tag } from "./ui";
+import { Avatar, Icon, Pill, ProjectIcon, Tag } from "./ui";
 
 export const PrivateTag = () => (
   <span className="tag flex">
@@ -11,16 +12,37 @@ export const PrivateTag = () => (
   </span>
 );
 
+/** Le cadenas à côté du nom, là où la place manque. */
+export const PrivateMark = () => (
+  <span className="mark" role="img" aria-label="Privé" title="Privé">
+    <Icon name="lock" />
+  </span>
+);
+
+export const ProviderTag = ({ provider }: { provider: Provider | null }) => (
+  <span className="tag flex">
+    {provider && <i className={provider} aria-hidden="true" />}
+    {provider ? PROVIDERS[provider] : "Sans hébergeur"}
+  </span>
+);
+
+export function StatusPill({ project }: { project: Pick<Project, "id"> }) {
+  const { status } = deploymentOf(project);
+  return <Pill tone={status === "never" ? "off" : status}>{STATUSES[status].name}</Pill>;
+}
+
 type Shown = Pick<Project, "id" | "name" | "description" | "kind" | "subdomain" | "private" | "ownerName">;
 
-/** Une fiche dans la liste. Sans lien, elle sert d'aperçu pendant la création. */
+/** Une fiche dans la grille. Sans date, elle sert d'aperçu pendant la création. */
 export function ProjectCard({
   project,
   updatedAt,
+  menu,
   foot,
 }: {
   project: Shown;
   updatedAt?: number | undefined;
+  menu?: ReactNode;
   foot?: ReactNode;
 }) {
   const linked = updatedAt !== undefined && !foot;
@@ -28,17 +50,28 @@ export function ProjectCard({
     <article className="card project">
       <div className="cell">
         <ProjectIcon id={project.id} name={project.name} />
-        <div>
-          <h2 className="trunc">
-            {linked ? <Link href={`/projets/${project.id}`}>{project.name}</Link> : project.name}
+        <div className="t">
+          <h2 className="name">
+            {linked ? (
+              <Link className="trunc" href={`/projets/${project.id}`}>
+                {project.name}
+              </Link>
+            ) : (
+              <span className="trunc">{project.name}</span>
+            )}
+            {project.private && <PrivateMark />}
           </h2>
-          <span className="mono soft trunc">{addressOf(project) ?? "sans adresse"}</span>
+          <span className="mono soft trunc">{addressOf(project) ?? "sans adresse publique"}</span>
         </div>
+        {menu}
       </div>
       <p className="desc">{project.description || "Pas encore de description."}</p>
-      <div className="flex">
-        <Tag>{KIND_LABELS[project.kind].name}</Tag>
-        {project.private && <PrivateTag />}
+      <div className="between wrap">
+        <StatusPill project={project} />
+        <span className="tags">
+          <Tag>{KIND_LABELS[project.kind].name}</Tag>
+          <ProviderTag provider={deploymentOf(project).provider} />
+        </span>
       </div>
       <div className="foot">
         {foot ?? (
