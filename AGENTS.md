@@ -30,7 +30,8 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
 - Aucun secret dans le dépôt, les journaux ou les réponses MCP.
 - **Le dépôt est public.** Rien de privé n'y entre : ni secret, ni jeton, ni identifiant de membre réel, ni
   capture d'un tableau de bord. `pnpm secrets` refuse tout fichier qui ressemble à un secret et tourne à
-  chaque push ; ses motifs sont eux-mêmes testés. Un secret poussé par erreur est considéré comme
+  chaque push ; ses motifs sont eux-mêmes testés. Un verrou local, installé par
+  `pnpm install`, lit chaque commit avant un `git push` et bloque l'envoi : on ne le contourne jamais (`--no-verify`). Un secret poussé par erreur est considéré comme
   compromis : on le révoque tout de suite, on ne se contente pas de le retirer de l'historique.
 - **Variables d'environnement : les noms seulement.** Le site montre quelles variables un projet utilise,
   comme une documentation. Aucune interface, API ou outil MCP ne permet de lire, saisir ou modifier une
