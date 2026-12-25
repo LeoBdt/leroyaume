@@ -130,6 +130,11 @@ describe("ce que permet chaque rôle", () => {
   const ACTIONS: [string, (id: string, guest: Person) => [string, string, unknown?], string[]][] = [
     ["modifier la fiche", (id) => ["PATCH", `/${id}`, { description: "x" }], ["contributeur", "gerant", "admonce"]],
     ["changer l'adresse", (id) => ["PATCH", `/${id}`, { subdomain: null }], ["gerant", "admonce"]],
+    [
+      "changer un réglage de déploiement",
+      (id) => ["PATCH", `/${id}`, { buildCommand: "pnpm build" }],
+      ["gerant", "admonce"],
+    ],
     ["gérer l'équipe", (id, guest) => ["PUT", `/${id}/team/${guest.id}`, { role: "lecteur" }], ["gerant", "admonce"]],
     ["changer la visibilité", (id) => ["PATCH", `/${id}`, { private: false }], []],
     ["céder", (id, guest) => ["POST", `/${id}/transfer`, { owner: guest.id }], []],
@@ -165,6 +170,51 @@ describe("ce que permet chaque rôle", () => {
     await join(chief, id, heir, "lecteur");
     expect((await send(chief, "POST", `/${id}/transfer`, { owner: heir.id })).status).toBe(200);
     expect((await send(chief, "DELETE", `/${id}`)).status).toBe(200);
+  });
+});
+
+describe("réglages de déploiement", () => {
+  it("partent du type, et le suivent quand il change", async () => {
+    const owner = await signIn();
+    const site = await create(owner);
+    expect(site.settings).toEqual({
+      branch: "main",
+      buildCommand: null,
+      alwaysOn: false,
+      autoDeploy: true,
+      previews: true,
+      announce: true,
+    });
+    expect((await create(owner, { kind: "bot" })).settings?.alwaysOn).toBe(true);
+    await send(owner, "PATCH", `/${site.id}`, { kind: "api" });
+    expect((await read(owner, site.id)).project.settings?.alwaysOn).toBe(true);
+    await send(owner, "PATCH", `/${site.id}`, { kind: "bot", alwaysOn: false });
+    expect((await read(owner, site.id)).project.settings?.alwaysOn).toBe(false);
+  });
+
+  it("s'enregistrent, et ne se montrent qu'à l'équipe", async () => {
+    const [owner, other] = [await signIn(), await signIn()];
+    const { id } = await create(owner);
+    const change = { branch: "release/v1.2", buildCommand: "pnpm build", autoDeploy: false, previews: false };
+    expect((await send(owner, "PATCH", `/${id}`, change)).status).toBe(200);
+    expect((await read(owner, id)).project.settings).toMatchObject(change);
+    expect((await read(other, id)).project).not.toHaveProperty("settings");
+    expect((await list(other)).find((project) => project.id === id)).not.toHaveProperty("settings");
+    await send(owner, "PATCH", `/${id}`, { buildCommand: null });
+    expect((await read(owner, id)).project.settings?.buildCommand).toBeNull();
+  });
+
+  it("refusent une branche ou une commande douteuse", async () => {
+    const owner = await signIn();
+    const { id } = await create(owner);
+    const branches = ["", "-force", "../secret", "a..b", "a//b", "a/", "a.lock", "a b", "a;ls", "x".repeat(101), 3];
+    for (const branch of branches) {
+      expect((await send(owner, "PATCH", `/${id}`, { branch })).status, String(branch)).toBe(400);
+    }
+    for (const buildCommand of ["", "a\nb", "x".repeat(201), 3]) {
+      expect((await send(owner, "PATCH", `/${id}`, { buildCommand })).status, String(buildCommand)).toBe(400);
+    }
+    expect((await send(owner, "PATCH", `/${id}`, { autoDeploy: "oui" })).status).toBe(400);
   });
 });
 
