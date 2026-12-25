@@ -62,6 +62,7 @@ Ce que couvrent les tests :
 | `test/worker.spec.ts`         | État du site, en-têtes de sécurité, HTTPS, refus des autres origines, journal d'audit.     |
 | `test/auth.spec.ts`           | Connexion Discord (simulé), refus, pannes, durée et fermeture des sessions.                |
 | `test/rights.spec.ts`         | Rôles, réglage des droits, suspension, demandes simultanées, protection des modifications. |
+| `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.      |
 | `test/node/check-secrets.mjs` | Le détecteur de secrets reconnaît bien chaque type de secret.                              |
 | `test/node/deploy.mjs`        | La mise en ligne n'ouvre jamais une version cassée et remet la précédente en cas d'échec.  |
 
@@ -74,6 +75,12 @@ cookie illisible par les scripts ; la base n'en contient que l'empreinte.
 Les droits se règlent sur le site, à partir de trois rôles. Les règles sont dans [`AGENTS.md`](AGENTS.md), leur
 code dans `src/core/permissions.ts` et `src/core/members.ts`. Chaque changement, refusé ou non, est écrit
 dans le journal.
+
+## Projets
+
+Un projet a une fiche (nom, description, type, dépôt, adresse) et une équipe. L'adresse est un sous-domaine de
+`leroyaume.fun`, réservé dès la création et unique. Les droits de chaque rôle, la visibilité et la corbeille sont
+décrits dans [`AGENTS.md`](AGENTS.md) ; le code est dans `src/core/project-rules.ts` et `src/core/projects.ts`.
 
 ## Intégration continue
 
