@@ -157,7 +157,7 @@ function Sheet({ details: { project }, settings, service }: Context) {
         <dt>Responsable</dt>
         <dd>
           <Link className="flex" href={`/membres/${project.ownerId}`}>
-            <Avatar name={project.ownerName} size="sm" />
+            <Avatar id={project.ownerId} name={project.ownerName} size="sm" />
             {project.ownerName}
           </Link>
         </dd>

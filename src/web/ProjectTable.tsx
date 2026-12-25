@@ -45,7 +45,7 @@ export function ProjectTable({ projects, onChanged }: { projects: Project[]; onC
                 >
                   <td>
                     <div className="cell">
-                      <ProjectIcon id={project.id} name={project.name} />
+                      <ProjectIcon id={project.id} name={project.name} icon={project.icon} />
                       <div className="t">
                         <span className="name">
                           {trashed ? (
@@ -70,7 +70,7 @@ export function ProjectTable({ projects, onChanged }: { projects: Project[]; onC
                   <td>{provider ? <ProviderTag provider={provider} /> : NONE}</td>
                   <td>
                     <div className="cell nowrap">
-                      <Avatar name={project.ownerName} />
+                      <Avatar id={project.ownerId} name={project.ownerName} />
                       {project.ownerName}
                     </div>
                   </td>

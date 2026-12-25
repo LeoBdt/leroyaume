@@ -19,6 +19,8 @@ export const DESCRIPTION_MAX = 200;
 export const BUILD_COMMAND_MAX = 200;
 export const SERVICE_NAME_MAX = 30;
 export const MAX_SERVICES = 10;
+/** Côté d'une icône de projet, en pixels. */
+export const ICON_SIZE = 192;
 
 /** Un site démarre quand on l'ouvre. Une API ou un bot reste allumé. */
 export const runsAlwaysOn = (kind: Kind): boolean => kind !== "site";

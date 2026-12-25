@@ -946,6 +946,14 @@ kbd {
   font-weight: 600;
   font-size: 14px;
 }
+.av,
+.ico.picture {
+  object-fit: cover;
+}
+/* Fond clair dans les deux thèmes : la plupart des logos sont dessinés pour lui. */
+.ico.picture {
+  background: #f4f3ee;
+}
 .ico.lg {
   width: 52px;
   height: 52px;
@@ -1335,23 +1343,51 @@ ul.opts {
 .host.vps {
   --host: #4a90e2;
 }
-.skeleton {
-  display: grid;
-  gap: 8px;
-  animation: appear 0.2s 0.15s backwards;
-}
-.skeleton i {
-  height: 55px;
-  border-radius: var(--r);
-  background: var(--hover);
-}
-.card.flush > .skeleton {
-  padding: 13px 21px 21px;
+.loading {
+  padding: 34px;
+  text-align: center;
+  color: var(--soft);
+  animation: appear 0.2s 1s backwards;
 }
 @keyframes appear {
   from {
     opacity: 0;
   }
+}
+.icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(89px, 1fr));
+  gap: 8px;
+  margin-bottom: 13px;
+}
+.icons .opt {
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.icons .opt > span:last-child {
+  max-width: 100%;
+}
+.icons .ico {
+  color: #fff;
+  font-size: 19px;
+  object-fit: contain;
+}
+.file {
+  position: relative;
+}
+.file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.file:has(:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.file.disabled {
+  opacity: 0.5;
 }
 .services.boxed {
   display: grid;

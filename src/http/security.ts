@@ -7,6 +7,9 @@ const CSP_BASE = ["base-uri 'none'", "form-action 'self'", "frame-ancestors 'non
 // Rien d'extérieur n'est chargé : scripts, styles, polices et images viennent du site lui-même.
 const CSP = ["default-src 'self'", ...CSP_BASE].join("; ");
 
+// Une image SVG peut contenir du code. Ouverte seule, elle n'a droit à rien d'autre que son dessin.
+const CSP_IMAGE = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
 // Sur ta machine seulement : le serveur de développement injecte des scripts et des styles dans la
 // page pour le rechargement à chaud. Cette politique n'est jamais servie en préproduction ni en production.
 const CSP_DEVELOPMENT = [
@@ -44,7 +47,9 @@ export function isAllowedOrigin(request: Request): boolean {
 
 export function withSecurityHeaders(response: Response, environment: string): Response {
   const secured = new Response(response.body, response);
-  secured.headers.set("Content-Security-Policy", environment === "development" ? CSP_DEVELOPMENT : CSP);
+  const image = secured.headers.get("Content-Type")?.startsWith("image/");
+  const page = environment === "development" ? CSP_DEVELOPMENT : CSP;
+  secured.headers.set("Content-Security-Policy", image ? CSP_IMAGE : page);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) secured.headers.set(name, value);
   return secured;
 }

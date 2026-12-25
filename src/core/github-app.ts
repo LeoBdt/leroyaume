@@ -1,5 +1,6 @@
 import { type Detection, detect, manifestsIn } from "./detect";
 import { API, findRepository, GITHUB_HEADERS } from "./github";
+import { iconsIn, iconType, MAX_CANDIDATE_BYTES } from "./icons";
 import type { Member } from "./members";
 import { Refusal } from "./refusal";
 import { toBase64Url } from "./sessions";
@@ -13,6 +14,9 @@ export interface GithubKey {
   /** Clé privée au format PKCS#8, en base64. */
   privateKey: string;
 }
+
+/** Ce qu'on apprend d'un dépôt en le lisant. */
+export type Inspection = Detection & { icons: string[] };
 
 const MAX_FILE = 200_000;
 const RAW = "application/vnd.github.raw+json";
@@ -55,11 +59,11 @@ async function withRepository<T>(
   }
 }
 
-async function readProject(name: string, branch: string, token: string): Promise<Detection> {
+async function readProject(name: string, branch: string, token: string): Promise<Inspection> {
   const ref = encodeURIComponent(branch);
   const tree = await call(`/repos/${name}/git/trees/${ref}?recursive=1`, token);
   // Un dépôt vide n'a pas encore de fichiers à lister.
-  if (tree.status === 404 || tree.status === 409) return detect([], {});
+  if (tree.status === 404 || tree.status === 409) return { ...detect([], {}), icons: [] };
   if (!tree.ok) throw new Error(`github_tree_${tree.status}`);
   const { tree: entries } = (await tree.json()) as { tree?: { path?: unknown; type?: unknown; size?: unknown }[] };
   if (!Array.isArray(entries)) throw new Error("github_tree_shape");
@@ -76,25 +80,53 @@ async function readProject(name: string, branch: string, token: string): Promise
       return [path, await response.text()] as const;
     }),
   );
-  return detect(paths, Object.fromEntries(contents));
+  return { ...detect(paths, Object.fromEntries(contents)), icons: iconsIn(sizes) };
 }
 
-/** Devine le type d'un dépôt de la liste de cette personne. */
-export async function inspectRepository(
+/** Lit un dépôt de la liste de cette personne, avec un accès rendu aussitôt. */
+async function open<T>(
   db: D1Database,
   key: GithubKey,
   member: Member,
   repositoryId: number,
-): Promise<Detection> {
+  use: (name: string, branch: string, token: string) => Promise<T>,
+): Promise<T> {
   const repository = await findRepository(db, member, repositoryId);
   if (!repository) throw new Refusal("repository_unavailable");
   try {
     return await withRepository(key, repository.installation_id, repositoryId, (token) =>
-      readProject(repository.name, repository.default_branch, token),
+      use(repository.name, repository.default_branch, token),
     );
   } catch (error) {
     // Seulement l'étape et le statut : ni nom de dépôt, ni contenu, ni jeton.
     console.error("github_inspect_failed", error instanceof Error ? error.message : "unknown");
     throw new Refusal("github_unavailable");
   }
+}
+
+/** Devine les services et l'icône d'un dépôt. */
+export const inspectRepository = (
+  db: D1Database,
+  key: GithubKey,
+  member: Member,
+  repositoryId: number,
+): Promise<Inspection> => open(db, key, member, repositoryId, readProject);
+
+/** Une image du dépôt, à condition qu'elle porte le nom d'une icône. */
+export async function readRepositoryIcon(
+  db: D1Database,
+  key: GithubKey,
+  member: Member,
+  repositoryId: number,
+  path: string,
+): Promise<{ type: string; image: ArrayBuffer }> {
+  const type = iconType(path);
+  if (!type) throw new Refusal("invalid");
+  return open(db, key, member, repositoryId, async (name, branch, token) => {
+    const response = await call(`/repos/${name}/contents/${path}?ref=${encodeURIComponent(branch)}`, token, {}, RAW);
+    if (!response.ok) throw new Error(`github_icon_${response.status}`);
+    const image = await response.arrayBuffer();
+    if (image.byteLength > MAX_CANDIDATE_BYTES) throw new Error("github_icon_size");
+    return { type, image };
+  });
 }

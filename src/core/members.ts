@@ -1,4 +1,5 @@
 import { auditStatement } from "./audit";
+import { avatarVersion } from "./avatars";
 import {
   effectivePermissions,
   includesAll,
@@ -16,6 +17,8 @@ export interface Member {
   id: string;
   username: string;
   displayName: string;
+  /** Version de sa photo, ou `null` s'il n'en a pas. */
+  avatar: string | null;
   role: Role;
   founder: boolean;
   overrides: Overrides;
@@ -33,6 +36,8 @@ export interface Profile {
   id: string;
   username: string;
   displayName: string;
+  /** Où lire sa photo chez Discord. */
+  avatar: string | null;
 }
 
 /** Changement demandé. `null` sur un droit le remet à la valeur donnée par le rôle. */
@@ -55,6 +60,7 @@ export interface MemberRow {
   created_at: number;
   last_login_at: number;
   overrides: string | null;
+  avatar: string | null;
 }
 
 export const SELECT_MEMBER = `SELECT m.*, (SELECT json_group_object(p.permission, p.granted) FROM member_permissions p
@@ -71,6 +77,7 @@ export function toMember(row: MemberRow, founders: readonly string[]): Member {
     id: row.id,
     username: row.username,
     displayName: row.display_name,
+    avatar: avatarVersion(row.avatar),
     role: founder ? "fullonce" : row.role,
     founder,
     overrides: founder ? {} : overrides,
@@ -99,10 +106,11 @@ export async function recordLogin(db: D1Database, founders: readonly string[], p
   const now = Date.now();
   await db
     .prepare(
-      `INSERT INTO members (id, username, display_name, created_at, last_login_at, revision) VALUES (?1, ?2, ?3, ?4, ?4, ?5)
-       ON CONFLICT (id) DO UPDATE SET username = ?2, display_name = ?3, last_login_at = ?4`,
+      `INSERT INTO members (id, username, display_name, created_at, last_login_at, revision, avatar)
+       VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6)
+       ON CONFLICT (id) DO UPDATE SET username = ?2, display_name = ?3, last_login_at = ?4, avatar = ?6`,
     )
-    .bind(profile.id, profile.username, profile.displayName, now, crypto.randomUUID())
+    .bind(profile.id, profile.username, profile.displayName, now, crypto.randomUUID(), profile.avatar)
     .run();
   const member = await findMember(db, founders, profile.id);
   if (!member) throw new Error("membre introuvable après enregistrement");

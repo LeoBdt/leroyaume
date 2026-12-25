@@ -207,7 +207,7 @@ export function MemberPage({ member, me, projects, onUpdated }: Props) {
   return (
     <>
       <header className="head">
-        <Avatar name={member.displayName} size="lg" />
+        <Avatar id={member.id} name={member.displayName} size="lg" />
         <div className="ident">
           <h1>{member.displayName}</h1>
           <div className="flex">
@@ -259,7 +259,7 @@ export function MemberPage({ member, me, projects, onUpdated }: Props) {
               <ul className="rows">
                 {owned.map((project) => (
                   <li key={project.id}>
-                    <ProjectIcon id={project.id} name={project.name} />
+                    <ProjectIcon id={project.id} name={project.name} icon={project.icon} />
                     <div className="t">
                       <Link href={`/projets/${project.id}`}>{project.name}</Link>
                       <small>{addressOf(mainService(project)) ?? KIND_LABELS[mainService(project).kind].name}</small>

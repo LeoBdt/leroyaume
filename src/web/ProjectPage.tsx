@@ -21,7 +21,7 @@ import { Services } from "./project/Services";
 import { Settings } from "./project/Settings";
 import { Team } from "./project/Team";
 import { Link } from "./router";
-import { Avatar, CardHead, CopyButton, Icon, Notice, ProjectIcon, Select, Skeleton, Tabs } from "./ui";
+import { Avatar, CardHead, CopyButton, Icon, Loading, Notice, ProjectIcon, Select, Tabs } from "./ui";
 
 export const PROJECT_TABS = {
   "": { label: "Aperçu", View: Overview },
@@ -43,7 +43,7 @@ function Header({ project }: { project: Project }) {
   const address = addressOf(main);
   return (
     <header className="head">
-      <ProjectIcon id={project.id} name={project.name} large />
+      <ProjectIcon id={project.id} name={project.name} icon={project.icon} large />
       <div className="ident">
         <div className="flex wrap">
           <h1>{project.name}</h1>
@@ -95,7 +95,7 @@ const PublicSheet = ({ project }: { project: Project }) => (
       <dt>Responsable</dt>
       <dd>
         <Link className="flex" href={`/membres/${project.ownerId}`}>
-          <Avatar name={project.ownerName} size="sm" />
+          <Avatar id={project.ownerId} name={project.ownerName} size="sm" />
           {project.ownerName}
         </Link>
       </dd>
@@ -225,7 +225,7 @@ export function ProjectPage(props: {
           )}
           {!details && tab === "equipe" ? (
             <section className="card" aria-busy="true" aria-label="Équipe">
-              <Skeleton rows={3} />
+              <Loading />
             </section>
           ) : (
             <View

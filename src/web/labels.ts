@@ -89,6 +89,8 @@ function describeProject(action: string, detail: Record<string, unknown>, target
   if (action === "project.service.add") return `service ${detail.service} ajouté`;
   if (action === "project.service.update") return `service ${detail.service} modifié (${fields})`;
   if (action === "project.service.remove") return `service ${detail.service} retiré`;
+  if (action === "project.icon.set") return "icône changée";
+  if (action === "project.icon.remove") return "icône retirée";
   if (action === "project.team.set") return `${target} dans l'équipe comme ${role}`;
   if (action === "project.team.remove") return `${target} hors de l'équipe`;
   if (action === "project.transfer") return `projet cédé à ${target}`;

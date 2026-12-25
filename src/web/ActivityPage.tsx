@@ -3,7 +3,7 @@ import { ACTIVITY_PAGE } from "../core/audit";
 import { type Activity, fetchActivity, KEYS, type MemberSummary } from "./api";
 import { arrive, lastKnown } from "./cache";
 import { describeActivity, formatAgo } from "./labels";
-import { Notice, PageHead, Pill, Skeleton } from "./ui";
+import { Loading, Notice, PageHead, Pill } from "./ui";
 
 const OUTCOMES = { ok: ["ok", "Fait"], refused: ["bad", "Refusé"], failed: ["bad", "Échoué"] } as const;
 
@@ -98,7 +98,7 @@ export function ActivityPage({ members }: { members: MemberSummary[] }) {
               </tbody>
             </table>
           </div>
-          {activity === null && <Skeleton rows={8} />}
+          {activity === null && <Loading />}
           {activity?.length === 0 && (
             <div className="empty">
               <strong>Aucune action à montrer</strong>Les changements de droits et de suspension apparaissent ici.

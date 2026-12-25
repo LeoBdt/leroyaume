@@ -19,6 +19,7 @@ import { Link, navigate } from "../router";
 import { Avatar, CardHead, Confirm, Field, Icon, Segments, Switch } from "../ui";
 import { type Context, NOUNS } from "./context";
 import { ReleaseAddress } from "./Domains";
+import { IconCard } from "./IconCard";
 
 function General({ details: { project }, settings, service, busy, act }: Context) {
   const single = project.services.length === 1;
@@ -236,7 +237,7 @@ function Owner({ details: { project, team }, busy, act }: Context) {
     <section className="card" aria-labelledby="owner-title">
       <CardHead id="owner-title" title="Responsable">
         <Link className="flex" href={`/membres/${project.ownerId}`}>
-          <Avatar name={project.ownerName} size="sm" />
+          <Avatar id={project.ownerId} name={project.ownerName} size="sm" />
           {project.ownerName}
         </Link>
       </CardHead>
@@ -373,6 +374,7 @@ export function Settings(context: Context) {
             Choisir un hébergeur
           </button>
         </section>
+        <IconCard {...context} />
         <Owner {...context} />
         <section className="card" aria-labelledby="visibility-title">
           <CardHead id="visibility-title" title="Visibilité" />

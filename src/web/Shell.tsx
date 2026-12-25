@@ -165,7 +165,7 @@ export function Shell({ me, section, crumbs, projects, members, children }: Prop
             className=""
             button={
               <>
-                <Avatar name={me.displayName} />
+                <Avatar id={me.id} name={me.displayName} />
                 <span className="who">{me.displayName}</span>
                 <Icon name="down" />
               </>

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
 import type { MemberSummary } from "./api";
 import { LOGO_BACKGROUND } from "./environment";
 import { ROLE_LABELS } from "./labels";
@@ -87,21 +87,50 @@ export function Logo({ bare = false }: { bare?: boolean }) {
   );
 }
 
-export const Avatar = ({ name, size = "" }: { name: string; size?: "" | "sm" | "lg" }) => (
-  <span className={`av ${size}`} aria-hidden="true">
-    {[...name][0]?.toUpperCase()}
-  </span>
-);
+/** Une image, ou ce qui en tient lieu si elle manque. Se remonte avec une clé quand l'adresse change. */
+function Picture({ src, className, children }: { src: string; className: string; children: ReactNode }) {
+  const [broken, setBroken] = useState(false);
+  return broken ? children : <img className={className} src={src} alt="" onError={() => setBroken(true)} />;
+}
 
-/** Vignette d'un projet : ses initiales, sur une couleur tirée de son identifiant pour qu'elle ne change jamais. */
-export function ProjectIcon({ id, name, large = false }: { id: string; name: string; large?: boolean }) {
+/** Version de la photo de chaque membre qui en a une. */
+export const Faces = createContext<ReadonlyMap<string, string>>(new Map());
+
+/** Photo Discord d'un membre, ou son initiale. */
+export function Avatar({ id, name, size = "" }: { id: string; name: string; size?: "" | "sm" | "lg" }) {
+  const version = useContext(Faces).get(id);
+  const initial = (
+    <span className={`av ${size}`} aria-hidden="true">
+      {[...name][0]?.toUpperCase()}
+    </span>
+  );
+  if (!version) return initial;
+  const src = `/api/members/${id}/avatar?v=${version}`;
+  return (
+    <Picture key={src} src={src} className={`av ${size}`}>
+      {initial}
+    </Picture>
+  );
+}
+
+/** Icône d'un projet, ou ses initiales sur une couleur tirée de son identifiant pour qu'elle ne change jamais. */
+export function ProjectIcon(props: { id: string; name: string; icon: string | null; large?: boolean }) {
+  const { id, name, icon, large = false } = props;
   const tone = [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 6;
   const words = name.split(/[\s-]+/).filter(Boolean);
-  const initials = words.length > 1 ? words.slice(0, 2).map((word) => [...word][0]) : [...name].slice(0, 2);
-  return (
-    <span className={`ico tone-${tone}${large ? " lg" : ""}`} aria-hidden="true">
-      {initials.join("").toUpperCase()}
+  const letters = words.length > 1 ? words.slice(0, 2).map((word) => [...word][0]) : [...name].slice(0, 2);
+  const size = large ? " lg" : "";
+  const initials = (
+    <span className={`ico tone-${tone}${size}`} aria-hidden="true">
+      {letters.join("").toUpperCase()}
     </span>
+  );
+  if (!icon) return initials;
+  const src = `/api/projects/${id}/icon?v=${icon}`;
+  return (
+    <Picture key={src} src={src} className={`ico picture${size}`}>
+      {initials}
+    </Picture>
   );
 }
 
@@ -188,14 +217,8 @@ export const AgentCard = ({ children }: { children: string }) => (
   </section>
 );
 
-/** Emplacement d'une liste qui arrive : la page garde sa forme en attendant. */
-export const Skeleton = ({ rows }: { rows: number }) => (
-  <div className="skeleton" aria-hidden="true">
-    {Array.from({ length: rows }, (_, row) => `ligne-${row}`).map((row) => (
-      <i key={row} />
-    ))}
-  </div>
-);
+/** N'apparaît qu'après une seconde : une attente courte ne fait rien clignoter. */
+export const Loading = () => <p className="loading">Chargement…</p>;
 
 /** `page` : l'avis tient lieu de page entière, son titre est donc celui de la page. */
 export const Notice = ({ title, page, children }: { title: string; page?: boolean; children?: ReactNode }) => (

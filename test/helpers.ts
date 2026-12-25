@@ -13,7 +13,7 @@ let next = 200000000000000000n;
 
 /** Crée une personne connectée et renvoie de quoi agir en son nom. */
 export async function signIn(role: Role = "utilisateur", id = String(next++)) {
-  const profile: Profile = { id, username: `u${id}`, displayName: `Membre ${id}` };
+  const profile: Profile = { id, username: `u${id}`, displayName: `Membre ${id}`, avatar: null };
   await recordLogin(env.DB, FOUNDERS, profile);
   await env.DB.prepare("UPDATE members SET role = ? WHERE id = ?").bind(role, id).run();
   const cookie = `__Host-session=${await openSession(env.DB, id)}`;
