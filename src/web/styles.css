@@ -1997,14 +1997,24 @@ select.inp {
     right: 0;
     bottom: var(--keyboard, 0);
     z-index: 5;
+    display: flow-root;
+    /* Sans fond : Safari étire derrière sa propre barre la couleur de ce qui touche le bas de l'écran. */
+    pointer-events: none;
+  }
+  /* Détachés du bord : la page continue derrière. */
+  .pbar,
+  .pnav {
+    margin: 0 max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+    border: 1px solid var(--line);
+    border-radius: 21px;
     background: var(--surface);
+    pointer-events: auto;
   }
   .pbar {
     display: flex;
     gap: 8px;
-    padding: 13px max(13px, env(safe-area-inset-right)) max(13px, env(safe-area-inset-bottom))
-      max(13px, env(safe-area-inset-left));
-    border-top: 1px solid var(--line);
+    padding: 8px;
   }
   .pbar .btn {
     flex: 1;
@@ -2018,9 +2028,7 @@ select.inp {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
-    padding: 5px max(8px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom))
-      max(8px, env(safe-area-inset-left));
-    border-top: 1px solid var(--line);
+    padding: 0 8px;
     font-size: 13px;
     color: var(--soft);
     text-align: center;
@@ -2030,20 +2038,29 @@ select.inp {
     display: none;
   }
   .typing .pbar {
-    padding-bottom: 13px;
+    margin-bottom: 8px;
   }
   .pnav a {
     display: grid;
     justify-items: center;
     align-content: center;
     gap: 2px;
+    position: relative;
     min-height: 55px;
     padding: 5px;
+    border-radius: 13px;
   }
   .pnav [aria-current] {
     color: var(--ink);
     font-weight: 600;
-    box-shadow: inset 0 2px var(--gold);
+  }
+  .pnav [aria-current]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: 34px;
+    height: 2px;
+    background: var(--gold);
   }
   .pnav a:focus-visible,
   .chip:focus-visible {
@@ -2609,6 +2626,12 @@ select.inp {
   }
   .facts div {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Même une page courte défile un peu : c'est ce qui permet au navigateur du téléphone de réduire sa barre. */
+@media (max-width: 820px) and (pointer: coarse) and (display-mode: browser) {
+  .app.phone {
+    min-height: calc(100lvh + 21px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
