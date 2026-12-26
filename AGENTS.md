@@ -83,8 +83,10 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
   L'effacer avant demande d'écrire son nom.
 - Un dépôt n'est rattaché à un projet que par quelqu'un qui peut y écrire, prouvé par sa liste GitHub de moins de
   24 heures. Le jeton GitHub qui sert à lire cette liste est révoqué aussitôt, jamais gardé.
-- La clé de l'application GitHub ouvre tous les dépôts où elle est installée. Elle ne sert qu'à obtenir un accès à
-  un seul dépôt, en lecture, rendu dès la lecture finie, et jamais pour un dépôt que personne n'a prouvé pouvoir modifier.
+- La clé de l'application GitHub ouvre tous les dépôts où elle est installée. Elle ne sert qu'à deux choses, avec un
+  accès rendu dès la lecture finie : lire le code d'un seul dépôt, que la personne a prouvé pouvoir modifier, et
+  actualiser la liste d'une personne, sans accès au code. Pour actualiser, GitHub confirme chaque droit, et le compte
+  est reconnu à son identifiant, jamais à son nom, qui peut changer de main. En cas de doute, on repasse par GitHub.
 - Céder un projet demande que la personne soit dans l'équipe et qu'elle ait encore de la place.
 
 ## Interface

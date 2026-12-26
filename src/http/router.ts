@@ -2,6 +2,7 @@ import { type ActivityQuery, listActivity } from "../core/audit";
 import { readAvatar } from "../core/avatars";
 import { disconnectGithub, readGithub } from "../core/github";
 import { inspectRepository, readRepositoryIcon } from "../core/github-app";
+import { refreshGithub } from "../core/github-refresh";
 import { readHealth } from "../core/health";
 import { MAX_ICON_BYTES, parseIcon, readIcon, removeIcon, setIcon } from "../core/icons";
 import { listMembers, type Member, parseMemberChange, updateMember } from "../core/members";
@@ -51,6 +52,7 @@ const STATUS: Record<RefusalCode, number> = {
   last_service: 409,
   repository_unavailable: 403,
   github_unavailable: 502,
+  github_reconnect: 409,
   conflict: 409,
   too_many: 429,
 };
@@ -206,6 +208,10 @@ async function handleGithub(request: Request, env: Env, route: string, member: M
   if (route === "POST /api/github/connect") {
     const { url, cookie } = await startGithub(request, env, member, await readJson(request));
     return json({ url }, 200, { "Set-Cookie": cookie });
+  }
+  if (route === "POST /api/github/refresh") {
+    const key = { clientId: env.GITHUB_CLIENT_ID, privateKey: env.GITHUB_PRIVATE_KEY };
+    return refreshGithub(env.DB, key, member).then(() => json({ ok: true }));
   }
   if (route === "DELETE /api/github") return disconnectGithub(env.DB, member).then(() => json({ ok: true }));
   return null;
