@@ -68,7 +68,7 @@ Ce que couvrent les tests :
 | `test/auth.spec.ts`           | Connexion Discord (simulé), refus, pannes, durée et fermeture des sessions.                |
 | `test/rights.spec.ts`         | Rôles, réglage des droits, suspension, demandes simultanées, protection des modifications. |
 | `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.      |
-| `test/github.spec.ts`         | Liaison GitHub (simulé), dépôts autorisés, pannes, jeton révoqué et jamais gardé.          |
+| `test/github.spec.ts`         | Liaison GitHub (simulé), actualisation sans GitHub, pannes, jeton révoqué, jamais gardé.   |
 | `test/detect.spec.ts`         | Type deviné d'après les fichiers, accès limité à un dépôt et rendu.                        |
 | `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site.                                                   |
 | `test/preview.spec.ts`        | Aperçu de lien dans les deux environnements : balises, image, rien sur un projet.          |
@@ -95,7 +95,8 @@ décrits dans [`AGENTS.md`](AGENTS.md) ; le code est dans `src/core/project-rule
 
 Un membre installe l'application GitHub du Royaume sur les dépôts de son choix, puis relie son compte. Le site lit
 la liste des dépôts où il peut écrire, puis révoque le jeton. Elle sert à choisir le dépôt d'un projet et se
-périme en 24 heures. L'application ne demande que la lecture du code. Le code est dans `src/core/github.ts`.
+périme en 24 heures. Elle s'actualise ensuite sans rouvrir GitHub, avec la clé de l'application
+(`src/core/github-refresh.ts`) : le site redemande à GitHub les droits de la personne, sans accès au code. L'application ne demande que la lecture du code. Le code est dans `src/core/github.ts`.
 
 À la création d'un projet, le site lit la liste des fichiers du dépôt choisi pour deviner son type (`src/core/detect.ts`). Il se
 sert de la clé de l'application, qui donne un accès temporaire à ce seul dépôt (`src/core/github-app.ts`).

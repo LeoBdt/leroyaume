@@ -22,23 +22,30 @@ export interface Activity {
 }
 
 /** Élément modifié dans le lot, avec la révision que ce changement vient de lui donner. */
-export interface Guard {
-  table: "members" | "projects";
+export interface Guard<Revision = string> {
+  table: keyof typeof GUARDED;
   id: string;
-  revision: string;
+  revision: Revision;
 }
+
+/** Où lire l'identifiant et la révision de chaque élément. */
+const GUARDED = {
+  members: "id = ? AND revision = ?",
+  projects: "id = ? AND revision = ?",
+  github_accounts: "member_id = ? AND synced_at = ?",
+};
 
 /**
  * Requête qui écrit une ligne. Avec un élément modifié, la ligne ne s'écrit que si le changement qu'elle
  * raconte a bien eu lieu dans le même lot.
  */
-export function auditStatement(db: D1Database, entry: AuditEntry, guard?: Guard): D1PreparedStatement {
+export function auditStatement(db: D1Database, entry: AuditEntry, guard?: Guard<string | number>): D1PreparedStatement {
   const detail = entry.detail ? JSON.stringify(entry.detail) : null;
   const values = [entry.actorId, entry.action, entry.outcome, entry.projectId ?? null, detail];
   const insert = "INSERT INTO audit_log (actor_id, action, outcome, project_id, detail)";
   if (!guard) return db.prepare(`${insert} VALUES (?, ?, ?, ?, ?)`).bind(...values);
   return db
-    .prepare(`${insert} SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM ${guard.table} WHERE id = ? AND revision = ?)`)
+    .prepare(`${insert} SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM ${guard.table} WHERE ${GUARDED[guard.table]})`)
     .bind(...values, guard.id, guard.revision);
 }
 

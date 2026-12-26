@@ -123,6 +123,8 @@ export const inspectRepository = (id: number) =>
   request<{ detection: Detection }>(`/api/github/repositories/${id}`).then((body) => body.detection);
 export const repositoryIconUrl = (id: number, path: string) =>
   `/api/github/repositories/${id}/icon?path=${encodeURIComponent(path)}`;
+/** Relit la liste sans quitter le site. */
+export const refreshGithub = () => send("POST", "/api/github/refresh");
 export const disconnectGithub = () => send("DELETE", "/api/github");
 /** Quitte le site pour GitHub, qui ramène à la page en cours. */
 export const connectGithub = () =>

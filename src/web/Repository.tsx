@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { connectGithub, disconnectGithub, fetchGithub, type Github, KEYS } from "./api";
+import { ApiError, connectGithub, disconnectGithub, fetchGithub, type Github, KEYS, refreshGithub } from "./api";
 import { arrive, lastKnown, refresh } from "./cache";
 import { formatAgo } from "./labels";
 import { CardHead, Confirm, Field, Icon, Loading } from "./ui";
@@ -31,20 +31,30 @@ export function useGithub() {
     if (location.search) history.replaceState(null, "", location.pathname);
     arrive(KEYS.github, fetchGithub).then(setGithub, fail);
   }, [fail]);
-  const connect = () => {
+  const reload = (change: Promise<unknown>) => {
     setBusy(true);
-    connectGithub().catch(fail);
-  };
-  const disconnect = () => {
-    setBusy(true);
-    disconnectGithub()
+    return change
       .then(() => refresh(KEYS.github, fetchGithub))
       .then((next) => {
         setGithub(next);
         setError(null);
         setBusy(false);
-      })
-      .catch(fail);
+      });
+  };
+  /** Passe par GitHub, qui redemande à la personne qui elle est. */
+  const relink = () => {
+    setBusy(true);
+    connectGithub().catch(fail);
+  };
+  /** Relit la liste sur place. GitHub ne s'ouvre que si le site ne peut pas vérifier les droits sans lui. */
+  const connect = () => {
+    if (!github?.account) return relink();
+    reload(refreshGithub()).catch((failure: Error) =>
+      failure instanceof ApiError && failure.code === "github_reconnect" ? relink() : fail(failure),
+    );
+  };
+  const disconnect = () => {
+    reload(disconnectGithub()).catch(fail);
   };
   return { github, error, busy, connect, disconnect };
 }
@@ -68,6 +78,12 @@ export function InstallHelp({ url, onClose }: { url: string; onClose: () => void
         <li>Sélectionne « Only select repositories » et coche le dépôt à mettre en ligne.</li>
         <li>Reviens ici et actualise la liste.</li>
       </ol>
+      <p>
+        Première fois avec cette organisation ?{" "}
+        <button type="button" className="link" onClick={() => connectGithub().catch(onClose)}>
+          Relie GitHub à nouveau
+        </button>
+      </p>
     </Confirm>
   );
 }
