@@ -71,6 +71,7 @@ Ce que couvrent les tests :
 | `test/github.spec.ts`         | Liaison GitHub (simulé), dépôts autorisés, pannes, jeton révoqué et jamais gardé.          |
 | `test/detect.spec.ts`         | Type deviné d'après les fichiers, accès limité à un dépôt et rendu.                        |
 | `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site.                                                   |
+| `test/preview.spec.ts`        | Aperçu de lien dans les deux environnements : balises, image, rien sur un projet.          |
 | `test/node/check-secrets.mjs` | Le détecteur reconnaît chaque type de secret, et bloque un vrai `git push`.                |
 | `test/node/deploy.mjs`        | La mise en ligne n'ouvre jamais une version cassée et remet la précédente en cas d'échec.  |
 
