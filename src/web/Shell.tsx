@@ -3,7 +3,7 @@ import type { Permission } from "../core/permissions";
 import { logout, type Member, type MemberSummary, type Project } from "./api";
 import { type Command, Palette } from "./Palette";
 import { Popover } from "./Popover";
-import { FrameContext, type Top, usePhone } from "./phone";
+import { FrameContext, type Top, useFoot, usePhone } from "./phone";
 import { Link, navigate } from "./router";
 import { currentTheme, toggleTheme } from "./theme";
 import { Avatar, Icon, type IconName, Logo } from "./ui";
@@ -38,10 +38,13 @@ export function Shell({ me, section, crumbs, bare, projects, members, children }
   const phone = usePhone();
   const [searching, setSearching] = useState(false);
   const [theme, setTheme] = useState(currentTheme);
+  const [head, setHead] = useState<HTMLElement | null>(null);
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [top, setTop] = useState<Top | null>(null);
-  const frame = useMemo(() => ({ actions, bar, setTop }), [actions, bar]);
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
+  useFoot(foot);
+  const frame = useMemo(() => ({ head, actions, bar, setTop }), [head, actions, bar]);
   const live = projects.filter((project) => project.deletedAt === null);
   const counts: Partial<Record<Section, number>> = { projets: live.length, membres: members.length };
   const pages = PAGES.filter(({ permission }) => !permission || me.permissions.includes(permission));
@@ -103,6 +106,8 @@ export function Shell({ me, section, crumbs, bare, projects, members, children }
   ];
 
   const title = top?.title ?? (bare ? "" : page);
+  // Sur la page d'un projet, son nom reste sous le titre.
+  const within = crumbs.length > 2 ? crumbs.at(-2)?.label : null;
   const back = top?.back ?? crumbs.at(-2)?.href;
 
   return (
@@ -147,7 +152,14 @@ export function Shell({ me, section, crumbs, bare, projects, members, children }
                   </Link>
                 )
               )}
-              {title ? <h1 className="trunc">{title}</h1> : <span className="grow" />}
+              {title ? (
+                <div className="ttl">
+                  <h1 className="trunc">{title}</h1>
+                  {within && <small className="trunc">{within}</small>}
+                </div>
+              ) : (
+                <div className="ttl" ref={setHead} />
+              )}
               <div className="ptop-acts" ref={setActions} />
             </header>
           ) : (
@@ -204,7 +216,7 @@ export function Shell({ me, section, crumbs, bare, projects, members, children }
           </main>
         </div>
         {phone && (
-          <footer className="pfoot">
+          <footer className="pfoot" ref={setFoot}>
             <div ref={setBar} />
             {/* Le menu reste sur les écrans de premier niveau : un écran de détail a sa flèche de retour. */}
             {crumbs.length === 1 && (

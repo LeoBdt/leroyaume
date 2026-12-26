@@ -1882,8 +1882,9 @@ select.inp {
     display: flex;
     flex-direction: column;
     height: auto;
-    min-height: 100%;
-    padding: 0;
+    /* Un peu plus haut que l'écran quand la barre d'adresse est là : un glissement suffit à la réduire. */
+    min-height: 100lvh;
+    padding: 0 0 var(--foot, 0);
   }
   .phone .main {
     flex: 1;
@@ -1898,18 +1899,52 @@ select.inp {
     display: flex;
     align-items: center;
     gap: 13px;
-    padding: 21px max(21px, env(safe-area-inset-right)) 13px max(21px, env(safe-area-inset-left));
+    padding: max(21px, env(safe-area-inset-top)) max(21px, env(safe-area-inset-right)) 13px
+      max(21px, env(safe-area-inset-left));
     background: var(--bg);
   }
-  .ptop h1 {
+  .ttl {
     flex: 1;
+    min-width: 0;
+  }
+  .ttl small {
+    display: block;
+    margin-top: -5px;
+    color: var(--soft);
+    font-size: 13px;
+  }
+  .who-top {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+  }
+  .who-top .t {
+    flex: 1;
+    min-width: 0;
+  }
+  .who-top .av,
+  .who-top .ico {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    font-size: 17px;
+  }
+  .who-top .name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .who-top p {
+    font-size: 13px;
+  }
+  .ptop h1 {
     font-size: 21px;
     font-weight: 600;
     letter-spacing: -0.02em;
     line-height: 44px;
   }
-  .grow {
-    flex: 1;
+  .ptop .who-top h1 {
+    line-height: 1.3;
   }
   .ptop-acts {
     display: flex;
@@ -1955,16 +1990,19 @@ select.inp {
     margin-top: 0;
     margin-bottom: 0;
   }
+  /* Fixé à l'écran et non au contenu : il ne suit ni l'élan ni le rebond de la page. */
   .pfoot {
-    position: sticky;
-    bottom: 0;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--keyboard, 0);
     z-index: 5;
     background: var(--surface);
   }
   .pbar {
     display: flex;
     gap: 8px;
-    padding: 13px max(13px, env(safe-area-inset-right)) calc(21px + env(safe-area-inset-bottom))
+    padding: 13px max(13px, env(safe-area-inset-right)) max(13px, env(safe-area-inset-bottom))
       max(13px, env(safe-area-inset-left));
     border-top: 1px solid var(--line);
   }
@@ -1980,12 +2018,19 @@ select.inp {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
-    padding: 8px max(8px, env(safe-area-inset-right)) calc(13px + env(safe-area-inset-bottom))
+    padding: 5px max(8px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom))
       max(8px, env(safe-area-inset-left));
     border-top: 1px solid var(--line);
     font-size: 13px;
     color: var(--soft);
     text-align: center;
+  }
+  /* Le clavier prend la moitié de l'écran : le menu lui laisse la place, la barre d'action reste au-dessus. */
+  .typing .pnav {
+    display: none;
+  }
+  .typing .pbar {
+    padding-bottom: 13px;
   }
   .pnav a {
     display: grid;
@@ -2310,19 +2355,12 @@ select.inp {
     flex: 1;
     min-width: 0;
   }
-  .hero h1,
   .hero .t > strong {
     display: block;
     font-size: 21px;
     font-weight: 600;
     letter-spacing: -0.02em;
     line-height: 1.3;
-  }
-  .hero .name {
-    gap: 8px;
-  }
-  .hero p {
-    font-size: 13px;
   }
   .about,
   .caption,

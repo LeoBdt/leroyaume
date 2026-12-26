@@ -13,7 +13,7 @@ import { deploymentOf, STATUSES } from "./deployment";
 import { addressOf, formatDate, mainService } from "./labels";
 import { KindTags, PrivateMark, PrivateTag, ProviderTag, StatusDot, StatusPill } from "./ProjectCard";
 import { ProjectMenu } from "./ProjectMenu";
-import { BottomBar, TopActions, usePhone } from "./phone";
+import { BottomBar, TopActions, TopIdentity, usePhone } from "./phone";
 import type { Context } from "./project/context";
 import { Domains } from "./project/Domains";
 import { DeployButton, Deployments, Logs, Variables } from "./project/Hosting";
@@ -68,8 +68,8 @@ function Hero({ project }: { project: Project }) {
           <ProjectMenu project={project} />
         </TopActions>
       )}
-      <header className="hero">
-        <ProjectIcon id={project.id} name={project.name} icon={project.icon} large />
+      <TopIdentity>
+        <ProjectIcon id={project.id} name={project.name} icon={project.icon} />
         <div className="t">
           <span className="name">
             <h1 className="trunc">{project.name}</h1>
@@ -77,7 +77,7 @@ function Hero({ project }: { project: Project }) {
           </span>
           <p className="soft trunc">{addressOf(mainService(project)) ?? "sans adresse publique"}</p>
         </div>
-      </header>
+      </TopIdentity>
       {project.description && <p className="soft about">{project.description}</p>}
       {actions.length > 0 && <BottomBar>{actions}</BottomBar>}
     </>

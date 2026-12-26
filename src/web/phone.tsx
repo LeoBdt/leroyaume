@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useLayoutEffect, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 /** Ce qui change sur un téléphone : la disposition des écrans. Les données et les règles restent communes. */
@@ -16,6 +16,63 @@ export function usePhone(): boolean {
   );
 }
 
+/** Une barre d'outils du navigateur est toujours plus petite que ça, un clavier jamais. */
+const KEYBOARD_MIN = 120;
+
+/**
+ * De combien remonter le bas de l'écran pour passer au-dessus du clavier, ou `null` s'il est fermé. Safari pose le
+ * clavier sur la page sans la réduire : `bottom` est le bas de la page, `visible` ce qu'il en reste à voir.
+ */
+export function keyboardLift(
+  bottom: number,
+  visible: { height: number; offsetTop: number; scale: number },
+): number | null {
+  // Un zoom réduit aussi la partie visible.
+  if (visible.scale > 1.01 || bottom - visible.height < KEYBOARD_MIN) return null;
+  return Math.max(Math.round(bottom - visible.height - visible.offsetTop), 0);
+}
+
+/** Garde le bas de l'écran au-dessus du clavier, et réserve sa place sous le contenu. */
+export function useFoot(foot: HTMLElement | null): void {
+  useEffect(() => {
+    if (!foot) return;
+    const root = document.documentElement;
+    const viewport = window.visualViewport;
+    let raised = 0;
+    const place = () => {
+      // Sans champ actif, la mesure ne compte pas : Safari la garde parfois après la fermeture du clavier.
+      const typing = document.activeElement?.matches("input:not([type=checkbox], [type=file]), textarea");
+      const lift = typing && viewport ? keyboardLift(foot.getBoundingClientRect().bottom + raised, viewport) : null;
+      raised = lift ?? 0;
+      root.classList.toggle("typing", lift !== null);
+      root.style.setProperty("--keyboard", `${raised}px`);
+    };
+    // Toucher un bouton de la barre quitte le champ : elle ne redescend qu'après, pour ne pas fuir sous le doigt.
+    let later = 0;
+    const settle = () => {
+      clearTimeout(later);
+      later = window.setTimeout(place, 300);
+    };
+    const size = new ResizeObserver(() => root.style.setProperty("--foot", `${foot.offsetHeight}px`));
+    size.observe(foot);
+    viewport?.addEventListener("resize", place);
+    viewport?.addEventListener("scroll", place);
+    document.addEventListener("focusin", settle);
+    document.addEventListener("focusout", settle);
+    return () => {
+      clearTimeout(later);
+      size.disconnect();
+      viewport?.removeEventListener("resize", place);
+      viewport?.removeEventListener("scroll", place);
+      document.removeEventListener("focusin", settle);
+      document.removeEventListener("focusout", settle);
+      root.classList.remove("typing");
+      root.style.removeProperty("--keyboard");
+      root.style.removeProperty("--foot");
+    };
+  }, [foot]);
+}
+
 /** Le haut de l'écran : son titre, et où mène la flèche. `true` revient à l'écran d'avant. */
 export interface Top {
   title: string;
@@ -23,13 +80,14 @@ export interface Top {
 }
 
 interface Frame {
+  head: HTMLElement | null;
   actions: HTMLElement | null;
   bar: HTMLElement | null;
   setTop: (top: Top | null) => void;
 }
 
 /** Les emplacements que la coquille du téléphone prête à la page affichée. */
-export const FrameContext = createContext<Frame>({ actions: null, bar: null, setTop: () => {} });
+export const FrameContext = createContext<Frame>({ head: null, actions: null, bar: null, setTop: () => {} });
 
 /** Remplace le titre et la flèche de la coquille tant que l'écran est affiché. */
 export function useTop(top: Top | null): void {
@@ -41,6 +99,12 @@ export function useTop(top: Top | null): void {
     setTop(back === undefined ? { title } : { title, back });
     return () => setTop(null);
   }, [title, back, setTop]);
+}
+
+/** La personne ou le projet affiché, à la place du titre : il reste visible quand la page défile. */
+export function TopIdentity({ children }: { children: ReactNode }) {
+  const { head } = useContext(FrameContext);
+  return head && createPortal(<div className="who-top">{children}</div>, head);
 }
 
 /** Les boutons en haut à droite de l'écran. */

@@ -11,7 +11,7 @@ import {
 } from "../core/permissions";
 import { type Member, type MemberChange, type MemberSummary, type Project, updateMember } from "./api";
 import { addressOf, formatAgo, formatDate, KIND_LABELS, mainService, PERMISSION_LABELS, ROLE_LABELS } from "./labels";
-import { BottomBar, usePhone } from "./phone";
+import { BottomBar, TopIdentity, usePhone } from "./phone";
 import { GithubCard } from "./Repository";
 import { Link } from "./router";
 import { Avatar, Confirm, MemberTags, ProjectIcon, Switch } from "./ui";
@@ -175,10 +175,12 @@ function Rights({ member, me, onUpdated }: { member: Member; me: Member; onUpdat
             <p className={`status below ${status?.tone ?? ""}`} role="status">
               {status?.text}
             </p>
-            <BottomBar>
-              {cancel}
-              {saving}
-            </BottomBar>
+            {(dirty || !limitValid) && (
+              <BottomBar>
+                {cancel}
+                {saving}
+              </BottomBar>
+            )}
           </>
         ) : (
           <div className="form-foot">
@@ -235,62 +237,79 @@ export function MemberPage({ member, me, projects, onUpdated }: Props) {
     </button>
   );
 
+  const identity = (
+    <>
+      <h1 className={phone ? "trunc" : undefined}>{member.displayName}</h1>
+      <div className="flex wrap">
+        <span className="mono soft">@{member.username}</span>
+        <MemberTags member={member} />
+      </div>
+    </>
+  );
+  const rights = isDetailed(member) && <Rights key={member.id} member={member} me={me} onUpdated={onUpdated} />;
+  const sheet = (
+    <div className="col">
+      <section className="card" aria-labelledby="sheet-title">
+        <h2 id="sheet-title">Fiche</h2>
+        <dl className="kv">
+          <dt>Pseudo Discord</dt>
+          <dd className="mono">@{member.username}</dd>
+          <dt>Rôle</dt>
+          <dd>{ROLE_LABELS[member.role].name}</dd>
+          <dt>Accès</dt>
+          <dd>{member.suspended ? "Suspendu" : "Actif"}</dd>
+          <dt>Dernière connexion</dt>
+          <dd>{formatAgo(member.lastLoginAt)}</dd>
+          <dt>Arrivé le</dt>
+          <dd>{formatDate(member.createdAt)}</dd>
+        </dl>
+      </section>
+      {member.id === me.id && <GithubCard />}
+      <section className="card" aria-labelledby="projects-title">
+        <h2 id="projects-title">Projets</h2>
+        {owned.length > 0 ? (
+          <ul className="rows">
+            {owned.map((project) => (
+              <li key={project.id}>
+                <ProjectIcon id={project.id} name={project.name} icon={project.icon} />
+                <div className="t">
+                  <Link href={`/projets/${project.id}`}>{project.name}</Link>
+                  <small>{addressOf(mainService(project)) ?? KIND_LABELS[mainService(project).kind].name}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="soft">Aucun projet pour le moment.</p>
+        )}
+      </section>
+    </div>
+  );
+
   return (
     <>
-      <header className={phone ? "hero" : "head"}>
-        <Avatar id={member.id} name={member.displayName} size="lg" />
-        <div className={phone ? "t" : "ident"}>
-          <h1>{member.displayName}</h1>
-          <div className="flex wrap">
-            <span className="mono soft">@{member.username}</span>
-            <MemberTags member={member} />
-          </div>
-        </div>
-        {canSuspend && !phone && <div className="acts">{suspending}</div>}
-      </header>
+      {phone ? (
+        <TopIdentity>
+          <Avatar id={member.id} name={member.displayName} />
+          <div className="t">{identity}</div>
+        </TopIdentity>
+      ) : (
+        <header className="head">
+          <Avatar id={member.id} name={member.displayName} size="lg" />
+          <div className="ident">{identity}</div>
+          {canSuspend && <div className="acts">{suspending}</div>}
+        </header>
+      )}
       {error && (
         <p className="banner bad" role="alert">
           {error}
         </p>
       )}
-      <div className={isDetailed(member) ? "cols" : "cols one"}>
-        {isDetailed(member) && <Rights key={member.id} member={member} me={me} onUpdated={onUpdated} />}
-        <div className="col">
-          <section className="card" aria-labelledby="sheet-title">
-            <h2 id="sheet-title">Fiche</h2>
-            <dl className="kv">
-              <dt>Pseudo Discord</dt>
-              <dd className="mono">@{member.username}</dd>
-              <dt>Rôle</dt>
-              <dd>{ROLE_LABELS[member.role].name}</dd>
-              <dt>Accès</dt>
-              <dd>{member.suspended ? "Suspendu" : "Actif"}</dd>
-              <dt>Dernière connexion</dt>
-              <dd>{formatAgo(member.lastLoginAt)}</dd>
-              <dt>Arrivé le</dt>
-              <dd>{formatDate(member.createdAt)}</dd>
-            </dl>
-          </section>
-          {member.id === me.id && <GithubCard />}
-          <section className="card" aria-labelledby="projects-title">
-            <h2 id="projects-title">Projets</h2>
-            {owned.length > 0 ? (
-              <ul className="rows">
-                {owned.map((project) => (
-                  <li key={project.id}>
-                    <ProjectIcon id={project.id} name={project.name} icon={project.icon} />
-                    <div className="t">
-                      <Link href={`/projets/${project.id}`}>{project.name}</Link>
-                      <small>{addressOf(mainService(project)) ?? KIND_LABELS[mainService(project).kind].name}</small>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="soft">Aucun projet pour le moment.</p>
-            )}
-          </section>
-        </div>
+      <div className={rights ? "cols" : "cols one"}>
+        {/* Côte à côte sur ordinateur. Sur téléphone, on lit la fiche avant de régler les droits. */}
+        {phone && sheet}
+        {rights}
+        {!phone && sheet}
       </div>
       {canSuspend && phone && <div className="plist">{suspending}</div>}
       {confirming && (

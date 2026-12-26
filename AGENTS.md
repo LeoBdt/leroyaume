@@ -101,6 +101,8 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
 
 - Le téléphone a ses propres écrans quand la disposition doit changer, et pas seulement ceux de l'ordinateur en plus
   étroit. Un nouvel écran est conçu et vérifié pour les deux en même temps ; les données et les règles restent communes.
+- Sur téléphone, l'information passe avant les réglages, et les actions dangereuses en dernier. La personne ou le projet
+  affiché reste visible en haut quand on défile, et l'action principale reste accessible, clavier ouvert compris.
 - Une page se dessine sans attendre le serveur. Aucun bloc gris pendant un chargement : rien d'abord, puis
   « Chargement… » après une seconde.
 

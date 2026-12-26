@@ -7,7 +7,9 @@ export const LOGO_BACKGROUND = isProduction(globalThis.location?.hostname) ? "#4
 
 export function markIcons(): void {
   if (isProduction(location.hostname)) return;
-  for (const link of document.querySelectorAll<HTMLLinkElement>("link[rel~=icon], link[rel=apple-touch-icon]")) {
-    link.href = link.href.replace("/icon.", "/icon-preprod.");
+  for (const link of document.querySelectorAll<HTMLLinkElement>(
+    "link[rel~=icon], link[rel=apple-touch-icon], link[rel=manifest]",
+  )) {
+    link.href = link.href.replace(/\/(icon|manifest)\./, "/$1-preprod.");
   }
 }
