@@ -1,4 +1,5 @@
 import { type AnchorHTMLAttributes, type MouseEvent, useSyncExternalStore } from "react";
+import { isOutdated } from "./freshness";
 
 /** Navigation sans rechargement, sur les adresses réelles du site. */
 
@@ -37,6 +38,11 @@ export function navigate(path: string, replace = false): void {
   slid = false;
   keepPlace();
   history[replace ? "replaceState" : "pushState"]({ at: rank() + (replace ? 0 : 1) }, "", path);
+  // Un remplacement suit une action, dont le message de réussite serait perdu.
+  if (isOutdated() && !replace) {
+    location.reload();
+    return;
+  }
   notify();
   toTop();
 }

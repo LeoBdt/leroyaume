@@ -6,6 +6,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig(async () => {
   const migrations = await readD1Migrations(path.join(import.meta.dirname, "migrations"));
   return {
+    define: { "import.meta.env.VITE_COMMIT": JSON.stringify("abc1234") },
     plugins: [
       cloudflareTest({
         config: true,

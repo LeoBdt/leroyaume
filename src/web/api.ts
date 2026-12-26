@@ -6,6 +6,7 @@ import type { TeamRole } from "../core/project-rules";
 import type { NewProject, Project, ProjectDetails, ProjectInput, TeamMember } from "../core/projects";
 import type { RefusalCode } from "../core/refusal";
 import type { Service, ServiceInput } from "../core/services";
+import { noteVersion } from "./freshness";
 
 export type {
   Activity,
@@ -72,6 +73,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   } catch {
     throw new ApiError(0, "network");
   }
+  noteVersion(response);
   const body = (await response.json().catch(() => ({}))) as T & { error?: string };
   if (!response.ok) throw new ApiError(response.status, body.error ?? "");
   return body;
