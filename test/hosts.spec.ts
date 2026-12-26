@@ -15,10 +15,12 @@ const TOKEN = "acces-durable-de-test";
 function fakeRailway({
   token = {},
   profile = {},
+  workspaces = [],
   status = 200,
 }: {
   token?: object;
   profile?: object;
+  workspaces?: string[];
   status?: number;
 } = {}) {
   const requests: { url: string; body: string; authorization: string | null }[] = [];
@@ -28,6 +30,9 @@ function fakeRailway({
     requests.push({ url, body: await request.text(), authorization: request.headers.get("Authorization") });
     if (url.endsWith("/oauth/token")) {
       return Response.json({ access_token: "acces-court-de-test", refresh_token: TOKEN, ...token }, { status });
+    }
+    if (url.endsWith("/graphql/v2")) {
+      return Response.json({ data: { me: { workspaces: workspaces.map((name, id) => ({ id: `w${id}`, name })) } } });
     }
     return Response.json({ sub: "user_1", name: "Léo", email: "leo@exemple.test", ...profile });
   });
@@ -150,6 +155,11 @@ describe("compte personnel", () => {
     fakeRailway({ profile: { sub: "user_2", name: "  " } });
     await link(who);
     expect((await read(who)).mine?.label).toBe("Compte Railway");
+    vi.restoreAllMocks();
+    // Les espaces de travail ouverts au site disent où iront les projets : ils passent avant le nom.
+    fakeRailway({ workspaces: ["Atelier de Léo", " ", "ACME"] });
+    await link(who);
+    expect((await read(who)).mine?.label).toBe("Atelier de Léo, ACME");
     expect((await read(other)).mine).toBeNull();
     expect((await unlink(other, false)).status).toBe(200);
     expect((await read(who)).mine).not.toBeNull();

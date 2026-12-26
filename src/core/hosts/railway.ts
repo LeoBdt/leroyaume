@@ -2,6 +2,7 @@ import { sha256 } from "../sessions";
 import type { HostModule } from "./contract";
 
 const OAUTH = "https://backboard.railway.com/oauth";
+const API = "https://backboard.railway.com/graphql/v2";
 
 /**
  * La personne choisit elle-même les espaces de travail que le site peut utiliser. Railway exige `email` et `profile`
@@ -20,6 +21,22 @@ async function read(step: string, response: Response): Promise<Record<string, un
 
 const isText = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max;
+
+/** Les espaces de travail que la personne a ouverts au site : c'est là que ses projets seront créés. */
+async function workspaceNames(access: string): Promise<string[]> {
+  const response = await fetch(API, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${access}` },
+    body: JSON.stringify({ query: "query { me { workspaces { id name } } }" }),
+    signal: AbortSignal.timeout(8000),
+  });
+  const body = (await read("workspaces", response)) as { data?: { me?: { workspaces?: unknown } } };
+  const workspaces = body.data?.me?.workspaces;
+  if (!Array.isArray(workspaces)) throw new Error("railway_workspaces_shape");
+  return workspaces.flatMap((workspace: { name?: unknown }) =>
+    typeof workspace?.name === "string" && workspace.name.trim() ? [workspace.name.trim()] : [],
+  );
+}
 
 export const railway: HostModule = {
   name: "Railway",
@@ -60,7 +77,9 @@ export const railway: HostModule = {
     });
     const { sub, name } = await read("profile", profile);
     if (!isText(sub, 200)) throw new Error("railway_profile_shape");
-    const label = typeof name === "string" ? name.trim().slice(0, LABEL_MAX) : "";
+    // Le nom des espaces dit où iront les projets. Le nom de la personne est souvent vide chez Railway.
+    const places = (await workspaceNames(access)).join(", ");
+    const label = (places || (typeof name === "string" ? name.trim() : "")).slice(0, LABEL_MAX);
     return { externalId: sub, label: label || "Compte Railway", token };
   },
 };
