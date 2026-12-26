@@ -36,6 +36,13 @@ export function Me({ me }: { me: Member }) {
           <Icon name="moon" />
           <Switch label="Thème sombre" checked={theme === "dark"} onChange={() => setTheme(toggleTheme())} />
         </div>
+        {me.permissions.includes("settings.manage") && (
+          <Link className="prow" href="/integrations">
+            <Icon name="plug" />
+            <strong className="t">Intégrations</strong>
+            <Icon name="chevron" />
+          </Link>
+        )}
         <Link className="prow" href="/confidentialite">
           <Icon name="lock" />
           <strong className="t">Confidentialité</strong>

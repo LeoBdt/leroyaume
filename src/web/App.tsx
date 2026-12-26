@@ -11,6 +11,7 @@ import {
   type Project,
 } from "./api";
 import { arrive } from "./cache";
+import { Integrations } from "./HostAccounts";
 import { Login } from "./Login";
 import { Me } from "./Me";
 import { MemberPage } from "./MemberPage";
@@ -182,6 +183,15 @@ function Pages(props: {
     return (
       <Shell {...shell} section="journal" crumbs={[{ label: "Journal" }]}>
         <ActivityPage members={members} />
+      </Shell>
+    );
+  }
+  if (path === "/integrations" && me.permissions.includes("settings.manage")) {
+    // Sur téléphone, on y vient depuis « Moi » : la flèche y ramène.
+    const crumbs = [...(phone ? [{ label: "Moi", href: "/moi" }] : []), { label: "Intégrations" }];
+    return (
+      <Shell {...shell} section="integrations" crumbs={crumbs}>
+        <Integrations />
       </Shell>
     );
   }

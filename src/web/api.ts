@@ -1,6 +1,7 @@
 import type { Activity } from "../core/audit";
 import type { GithubAccount, Repository } from "../core/github";
 import type { Inspection as Detection } from "../core/github-app";
+import type { Host } from "../core/host-accounts";
 import type { Member, MemberChange } from "../core/members";
 import type { TeamRole } from "../core/project-rules";
 import type { NewProject, Project, ProjectDetails, ProjectInput, TeamMember } from "../core/projects";
@@ -10,6 +11,7 @@ import type { Service, ServiceInput } from "../core/services";
 export type {
   Activity,
   Detection,
+  Host,
   Member,
   MemberChange,
   Project,
@@ -47,6 +49,7 @@ const MESSAGES: Partial<Record<RefusalCode | string, string>> = {
   last_service: "Un projet garde au moins un service. Pour tout retirer, supprime le projet.",
   repository_unavailable: "Tu ne peux lier qu'un dépôt de ta liste GitHub. Actualise-la, puis recommence.",
   github_unavailable: "GitHub ne répond pas comme prévu. Réessaie dans un instant.",
+  host_unavailable: "Cet hébergeur ne peut pas encore être relié.",
   invalid: "Une des valeurs n'est pas acceptée. Vérifie ta saisie.",
   conflict: "Cette fiche vient d'être modifiée par quelqu'un d'autre. Recharge la page, puis recommence.",
   too_many: "Trop de modifications d'affilée. Attends une minute.",
@@ -109,6 +112,7 @@ export const updateMember = (id: string, change: MemberChange) =>
 /** Adresses des lectures gardées en mémoire. */
 export const KEYS = {
   github: "github",
+  hosts: "hosts",
   activity: (outcome: string) => `activity:${outcome}`,
   project: (id: string) => `project:${id}`,
 };
@@ -123,6 +127,13 @@ export const inspectRepository = (id: number) =>
   request<{ detection: Detection }>(`/api/github/repositories/${id}`).then((body) => body.detection);
 export const repositoryIconUrl = (id: number, path: string) =>
   `/api/github/repositories/${id}/icon?path=${encodeURIComponent(path)}`;
+export const fetchHosts = () => request<{ hosts: Host[] }>("/api/hosts").then((body) => body.hosts);
+/** Quitte le site pour l'hébergeur, qui ramène à la page en cours. `shared` : pour le compte commun. */
+export const connectHost = (host: Host["id"], shared: boolean) =>
+  send<{ url: string }>("POST", `/api/hosts/${host}`, { from: location.pathname, shared }).then(({ url }) =>
+    location.assign(url),
+  );
+export const disconnectHost = (host: Host["id"], shared: boolean) => send("DELETE", `/api/hosts/${host}`, { shared });
 /** Relit la liste sans quitter le site. */
 export const refreshGithub = () => send("POST", "/api/github/refresh");
 export const disconnectGithub = () => send("DELETE", "/api/github");

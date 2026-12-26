@@ -26,6 +26,8 @@ Pour essayer les connexions Discord et GitHub en local, crée un fichier `.env` 
 | `DISCORD_GUILD_ID`      | L'identifiant du serveur dont il faut être membre.                |
 | `GITHUB_CLIENT_SECRET`  | Le secret de l'application GitHub.                                |
 | `GITHUB_PRIVATE_KEY`    | La clé privée de l'application, au format PKCS#8, en base64.      |
+| `RAILWAY_CLIENT_SECRET` | Le secret de l'application Railway.                               |
+| `HOST_TOKENS_KEY`       | 32 octets en base64, qui chiffrent les accès aux hébergeurs.      |
 | `FOUNDER_IDS`           | Les identifiants Discord des fondateurs, séparés par une virgule. |
 
 En ligne, ces valeurs sont dans le coffre de secrets de Cloudflare.
@@ -69,6 +71,7 @@ Ce que couvrent les tests :
 | `test/rights.spec.ts`         | Rôles, réglage des droits, suspension, demandes simultanées, protection des modifications. |
 | `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.      |
 | `test/github.spec.ts`         | Liaison GitHub (simulé), actualisation sans GitHub, pannes, jeton révoqué, jamais gardé.   |
+| `test/hosts.spec.ts`          | Comptes d'hébergeur (simulés) : départ, retour, chiffrement, compte commun et ses droits.  |
 | `test/detect.spec.ts`         | Type deviné d'après les fichiers, accès limité à un dépôt et rendu.                        |
 | `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site, et le commit ne suit la version qu'ailleurs.      |
 | `test/preview.spec.ts`        | Aperçu de lien dans les deux environnements : balises, image, rien sur un projet.          |
@@ -102,6 +105,12 @@ périme en 24 heures. Elle s'actualise ensuite sans rouvrir GitHub, avec la clé
 
 À la création d'un projet, le site lit la liste des fichiers du dépôt choisi pour deviner son type (`src/core/detect.ts`). Il se
 sert de la clé de l'application, qui donne un accès temporaire à ce seul dépôt (`src/core/github-app.ts`).
+
+## Hébergeurs
+
+Un membre relie son compte Railway en passant par Railway, et le Royaume peut en avoir un en commun. Le site garde un
+accès chiffré (`src/core/seal.ts`), sans jamais voir de mot de passe. Chaque hébergeur est un module de `src/core/hosts/`,
+qui suit le contrat de `contract.ts` ; les comptes sont gérés par `src/core/host-accounts.ts`.
 
 ## Intégration continue
 

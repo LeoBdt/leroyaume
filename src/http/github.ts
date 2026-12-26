@@ -14,15 +14,21 @@ const githubApp = (env: Env): GithubApp => ({
 
 const redirectUri = (request: Request): string => `${new URL(request.url).origin}/api/github/callback`;
 
-/** Prépare le départ vers GitHub. `from` est la page du site où revenir, jamais une adresse extérieure. */
+/** La page du site où revenir après un passage ailleurs, jamais une adresse extérieure. */
+export function returnPage(input: unknown): string {
+  const from = (input as { from?: unknown } | null)?.from;
+  if (typeof from !== "string" || from.length > 100 || !/^(\/[a-z0-9]+)+$/.test(from)) throw new Refusal("invalid");
+  return from;
+}
+
+/** Prépare le départ vers GitHub. */
 export async function startGithub(
   request: Request,
   env: Env,
   member: Member,
   input: unknown,
 ): Promise<{ url: string; cookie: string }> {
-  const from = (input as { from?: unknown } | null)?.from;
-  if (typeof from !== "string" || from.length > 100 || !/^(\/[a-z0-9]+)+$/.test(from)) throw new Refusal("invalid");
+  const from = returnPage(input);
   const state = randomToken();
   const verifier = randomToken();
   const url = await authorizeUrl(githubApp(env), redirectUri(request), state, verifier);

@@ -11,8 +11,12 @@ const FACTS: [string, string][] = [
     "Ton identifiant, ton pseudo et la liste des dépôts choisis. L'accès est rendu aussitôt la liste lue.",
   ],
   [
+    "Reçu de ton hébergeur, si tu le relies",
+    "Ton identifiant, ton nom, ton adresse e-mail et un accès aux espaces que tu choisis. L'adresse e-mail n'est pas gardée. L'accès est gardé chiffré, jusqu'à ce que tu le délies.",
+  ],
+  [
     "Gardé par le site",
-    "Ton identifiant, tes noms, l'adresse de ta photo Discord, tes droits, tes dates de connexion, ta liste de dépôts GitHub, tes projets et le journal de tes actions.",
+    "Ton identifiant, tes noms, l'adresse de ta photo Discord, tes droits, tes dates de connexion, ta liste de dépôts GitHub, tes comptes d'hébergeur, tes projets et le journal de tes actions.",
   ],
   [
     "Visible par",

@@ -10,12 +10,13 @@ import { Link, navigate } from "./router";
 import { currentTheme, toggleTheme } from "./theme";
 import { Avatar, Icon, type IconName, Logo } from "./ui";
 
-type Section = "projets" | "membres" | "journal" | "moi";
+type Section = "projets" | "membres" | "journal" | "integrations" | "moi";
 
 const PAGES: { section: Exclude<Section, "moi">; label: string; icon: IconName; permission?: Permission }[] = [
   { section: "projets", label: "Projets", icon: "box" },
   { section: "membres", label: "Membres", icon: "users" },
   { section: "journal", label: "Journal", icon: "clock", permission: "activity.view" },
+  { section: "integrations", label: "Intégrations", icon: "plug", permission: "settings.manage" },
 ];
 
 const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘ K" : "Ctrl K";
@@ -230,16 +231,19 @@ export function Shell({ me, section, crumbs, bare, projects, members, children }
             {/* Le menu reste sur les écrans de premier niveau : un écran de détail a sa flèche de retour. */}
             {crumbs.length === 1 && (
               <nav ref={menu} className="pnav" aria-label="Navigation principale">
-                {pages.map((entry) => (
-                  <Link
-                    key={entry.section}
-                    href={`/${entry.section}`}
-                    aria-current={section === entry.section ? "page" : undefined}
-                  >
-                    <Icon name={entry.icon} />
-                    {entry.label}
-                  </Link>
-                ))}
+                {/* Les intégrations s'ouvrent depuis « Moi » : quatre boutons au plus sous le pouce. */}
+                {pages
+                  .filter((entry) => entry.section !== "integrations")
+                  .map((entry) => (
+                    <Link
+                      key={entry.section}
+                      href={`/${entry.section}`}
+                      aria-current={section === entry.section ? "page" : undefined}
+                    >
+                      <Icon name={entry.icon} />
+                      {entry.label}
+                    </Link>
+                  ))}
                 <Link href="/moi" aria-current={section === "moi" ? "page" : undefined}>
                   <Avatar id={me.id} name={me.displayName} size="sm" />
                   Moi

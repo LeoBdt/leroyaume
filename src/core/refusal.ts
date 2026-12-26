@@ -17,6 +17,7 @@ export type RefusalCode =
   | "repository_unavailable"
   | "github_unavailable"
   | "github_reconnect"
+  | "host_unavailable"
   | "conflict"
   | "too_many";
 

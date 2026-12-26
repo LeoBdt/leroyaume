@@ -4,6 +4,8 @@ import { disconnectGithub, readGithub } from "../core/github";
 import { inspectRepository, readRepositoryIcon } from "../core/github-app";
 import { refreshGithub } from "../core/github-refresh";
 import { readHealth } from "../core/health";
+import { listHosts, unlinkHost } from "../core/host-accounts";
+import { isHostId } from "../core/hosts";
 import { MAX_ICON_BYTES, parseIcon, readIcon, removeIcon, setIcon } from "../core/icons";
 import { listMembers, type Member, parseMemberChange, updateMember } from "../core/members";
 import type { Permission } from "../core/permissions";
@@ -30,6 +32,7 @@ import { closeSession, readSession, type Session } from "../core/sessions";
 import { finishLogin, founders, redirect, startLogin } from "./auth";
 import { clearCookie, readCookie, SESSION_COOKIE } from "./cookies";
 import { finishGithub, startGithub } from "./github";
+import { finishHost, hostAccess, parseShared, startHost } from "./hosts";
 import { isAllowedOrigin, isSafeMethod } from "./security";
 
 /** Façade HTTP : traduit une requête en appel au cœur, sans logique métier. */
@@ -53,6 +56,7 @@ const STATUS: Record<RefusalCode, number> = {
   repository_unavailable: 403,
   github_unavailable: 502,
   github_reconnect: 409,
+  host_unavailable: 409,
   conflict: 409,
   too_many: 429,
 };
@@ -217,6 +221,23 @@ async function handleGithub(request: Request, env: Env, route: string, member: M
   return null;
 }
 
+/** Comptes d'hébergeur : celui de la personne connectée, et le compte commun. */
+async function handleHosts(request: Request, env: Env, route: string, member: Member): Promise<Response | null> {
+  if (route === "GET /api/hosts") return json({ hosts: await listHosts(env.DB, hostAccess(env), member) });
+  const back = route.match(/^GET \/api\/([a-z]+)\/callback$/)?.[1];
+  if (isHostId(back)) return finishHost(request, env, member, back);
+  const host = route.match(/^[A-Z]+ \/api\/hosts\/([a-z]+)$/)?.[1];
+  if (!isHostId(host)) return null;
+  if (request.method === "POST") {
+    const { url, cookie } = await startHost(request, env, member, host, await readJson(request));
+    return json({ url }, 200, { "Set-Cookie": cookie });
+  }
+  if (request.method === "DELETE") {
+    return unlinkHost(env.DB, member, host, parseShared(await readJson(request))).then(() => json({ ok: true }));
+  }
+  return null;
+}
+
 async function handlePrivate(request: Request, env: Env, route: string, session: Session): Promise<Response> {
   const { member, csrfToken } = session;
   if (route === "GET /api/me") return json({ member, csrfToken });
@@ -240,7 +261,9 @@ async function handlePrivate(request: Request, env: Env, route: string, session:
     return json({ member: visibleTo(member, await updateMember(env.DB, founders(env), member, target, change)) });
   }
   const response =
-    (await handleGithub(request, env, route, member)) ?? (await handleProjects(request, env, route, member));
+    (await handleGithub(request, env, route, member)) ??
+    (await handleHosts(request, env, route, member)) ??
+    (await handleProjects(request, env, route, member));
   if (response) return response;
   throw new Refusal("not_found");
 }
@@ -253,8 +276,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     if (open) return open;
 
     const session = await readSession(env.DB, founders(env), readCookie(request, SESSION_COOKIE));
-    // Une navigation depuis GitHub après la fin de la session : la page de connexion, pas une erreur brute.
-    if (!session && route === "GET /api/github/callback") return redirect("/", []);
+    // Un retour de GitHub ou d'un hébergeur après la fin de la session : la page de connexion, pas une erreur brute.
+    if (!session && /^GET \/api\/[a-z]+\/callback$/.test(route)) return redirect("/", []);
     if (!session) throw new Refusal("unauthenticated");
     if (!isSafeMethod(request.method) && request.headers.get("X-CSRF-Token") !== session.csrfToken) {
       return json({ error: "csrf_refused" }, 403);

@@ -1578,6 +1578,15 @@ ul.opts {
 .para {
   margin-bottom: 13px;
 }
+.integration {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+}
+.integration > :last-child {
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
 .below {
   margin-top: 13px;
 }

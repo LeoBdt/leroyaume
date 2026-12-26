@@ -10,6 +10,7 @@ import {
   type Role,
 } from "../core/permissions";
 import { type Member, type MemberChange, type MemberSummary, type Project, updateMember } from "./api";
+import { HostAccountsCard } from "./HostAccounts";
 import { addressOf, formatAgo, formatDate, KIND_LABELS, mainService, PERMISSION_LABELS, ROLE_LABELS } from "./labels";
 import { BottomBar, TopIdentity, usePhone } from "./phone";
 import { GithubCard } from "./Repository";
@@ -265,6 +266,7 @@ export function MemberPage({ member, me, projects, onUpdated }: Props) {
         </dl>
       </section>
       {member.id === me.id && <GithubCard />}
+      {member.id === me.id && <HostAccountsCard />}
       <section className="card" aria-labelledby="projects-title">
         <h2 id="projects-title">Projets</h2>
         {owned.length > 0 ? (
