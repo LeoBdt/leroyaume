@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Permission } from "../core/permissions";
 import { logout, type Member, type MemberSummary, type Project } from "./api";
+import { VERSION } from "./environment";
 import { useIndicator, useScreenMotion } from "./motion";
 import { type Command, Palette } from "./Palette";
 import { Popover } from "./Popover";
@@ -143,6 +144,7 @@ export function Shell({ me, section, crumbs, bare, projects, members, children }
                 </Link>
               ))}
             </nav>
+            <small className="version">{VERSION}</small>
           </aside>
         )}
         <div className="main">

@@ -143,6 +143,8 @@ fieldset {
   padding-right: env(safe-area-inset-right);
 }
 .side {
+  display: flex;
+  flex-direction: column;
   padding: 13px;
   border-right: 1px solid var(--line);
   overflow-y: auto;
@@ -152,6 +154,12 @@ fieldset {
   display: grid;
   gap: 2px;
   isolation: isolate;
+}
+.version {
+  margin-top: auto;
+  padding: 13px 8px 0;
+  font: 12px var(--mono);
+  color: var(--soft);
 }
 .brand {
   display: flex;
