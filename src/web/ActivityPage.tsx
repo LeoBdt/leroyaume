@@ -3,7 +3,8 @@ import { ACTIVITY_PAGE } from "../core/audit";
 import { type Activity, fetchActivity, KEYS, type MemberSummary } from "./api";
 import { arrive, lastKnown } from "./cache";
 import { describeActivity, formatAgo } from "./labels";
-import { Loading, Notice, PageHead, Pill } from "./ui";
+import { usePhone } from "./phone";
+import { Chips, Dot, Loading, Notice, PageHead, Pill } from "./ui";
 
 const OUTCOMES = { ok: ["ok", "Fait"], refused: ["bad", "Refusé"], failed: ["bad", "Échoué"] } as const;
 
@@ -20,6 +21,7 @@ export function ActivityPage({ members }: { members: MemberSummary[] }) {
   const [activity, setActivity] = useState(() => lastKnown<Activity[]>(KEYS.activity("")));
   const [complete, setComplete] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const phone = usePhone();
 
   useEffect(() => {
     // Une réponse arrivée après un changement de filtre ne concerne plus ce qui est affiché.
@@ -50,6 +52,53 @@ export function ActivityPage({ members }: { members: MemberSummary[] }) {
       setError((failure as Error).message);
     }
   };
+
+  const none = activity?.length === 0 && (
+    <div className="empty">
+      <strong>Aucune action à montrer</strong>Les changements de droits et de suspension apparaissent ici.
+    </div>
+  );
+  const further = !complete && activity !== null && (
+    <div className="more">
+      <button type="button" className="btn" onClick={more}>
+        Voir plus
+      </button>
+    </div>
+  );
+
+  if (phone && !error) {
+    return (
+      <>
+        <Chips label="Filtrer les actions" value={outcome} options={FILTERS} onChange={setOutcome} />
+        {activity === null ? (
+          <Loading />
+        ) : (
+          <section className="plist" aria-label="Actions">
+            <ul>
+              {activity.map((entry) => {
+                const { what, reason } = describeActivity(entry, members);
+                const [tone, label] = OUTCOMES[entry.outcome];
+                return (
+                  <li className="prow" key={entry.id}>
+                    <span className="t">
+                      {what}
+                      {reason && <small>Refusé : {reason}</small>}
+                      <small>
+                        {entry.actorName ?? "Ancien membre"}, {formatAgo(Date.parse(entry.at))}
+                      </small>
+                    </span>
+                    <Dot tone={tone} label={label} />
+                  </li>
+                );
+              })}
+            </ul>
+            {none}
+            {further}
+          </section>
+        )}
+      </>
+    );
+  }
 
   return (
     <>
@@ -99,18 +148,8 @@ export function ActivityPage({ members }: { members: MemberSummary[] }) {
             </table>
           </div>
           {activity === null && <Loading />}
-          {activity?.length === 0 && (
-            <div className="empty">
-              <strong>Aucune action à montrer</strong>Les changements de droits et de suspension apparaissent ici.
-            </div>
-          )}
-          {!complete && activity !== null && (
-            <div className="more">
-              <button type="button" className="btn" onClick={more}>
-                Voir plus
-              </button>
-            </div>
-          )}
+          {none}
+          {further}
         </section>
       )}
     </>

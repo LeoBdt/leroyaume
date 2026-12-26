@@ -11,6 +11,7 @@ import {
 } from "../core/permissions";
 import { type Member, type MemberChange, type MemberSummary, type Project, updateMember } from "./api";
 import { addressOf, formatAgo, formatDate, KIND_LABELS, mainService, PERMISSION_LABELS, ROLE_LABELS } from "./labels";
+import { BottomBar, usePhone } from "./phone";
 import { GithubCard } from "./Repository";
 import { Link } from "./router";
 import { Avatar, Confirm, MemberTags, ProjectIcon, Switch } from "./ui";
@@ -41,6 +42,7 @@ function Rights({ member, me, onUpdated }: { member: Member; me: Member; onUpdat
   const [status, setStatus] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const phone = usePhone();
 
   const locked = lockedBecause(me, member);
   const inherited = ROLE_PERMISSIONS[role];
@@ -93,6 +95,22 @@ function Rights({ member, me, onUpdated }: { member: Member; me: Member; onUpdat
   // Donner la gestion des droits ou des paramètres mérite une confirmation.
   const sensitive = (["rights.manage", "settings.manage"] as const).some(
     (permission) => active.includes(permission) && !member.permissions.includes(permission),
+  );
+
+  const cancel = (
+    <button type="button" className="btn" disabled={busy || (!dirty && limitValid)} onClick={reset}>
+      Annuler
+    </button>
+  );
+  const saving = (
+    <button
+      type="button"
+      className="btn pri"
+      disabled={busy || !dirty || !limitValid}
+      onClick={() => (sensitive ? setConfirming(true) : save())}
+    >
+      Enregistrer
+    </button>
   );
 
   return (
@@ -151,24 +169,26 @@ function Rights({ member, me, onUpdated }: { member: Member; me: Member; onUpdat
           }}
         />
       </div>
-      {!locked && (
-        <div className="form-foot">
-          <span className={`status ${status?.tone ?? ""}`} role="status">
-            {status?.text}
-          </span>
-          <button type="button" className="btn" disabled={busy || (!dirty && limitValid)} onClick={reset}>
-            Annuler
-          </button>
-          <button
-            type="button"
-            className="btn pri"
-            disabled={busy || !dirty || !limitValid}
-            onClick={() => (sensitive ? setConfirming(true) : save())}
-          >
-            Enregistrer
-          </button>
-        </div>
-      )}
+      {!locked &&
+        (phone ? (
+          <>
+            <p className={`status below ${status?.tone ?? ""}`} role="status">
+              {status?.text}
+            </p>
+            <BottomBar>
+              {cancel}
+              {saving}
+            </BottomBar>
+          </>
+        ) : (
+          <div className="form-foot">
+            <span className={`status ${status?.tone ?? ""}`} role="status">
+              {status?.text}
+            </span>
+            {cancel}
+            {saving}
+          </div>
+        ))}
       {confirming && (
         <Confirm
           title={`Donner ces droits à ${member.displayName} ?`}
@@ -187,6 +207,7 @@ export function MemberPage({ member, me, projects, onUpdated }: Props) {
   const owned = projects.filter((project) => project.ownerId === member.id && project.deletedAt === null);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const phone = usePhone();
 
   const canSuspend =
     me.permissions.includes("members.suspend") &&
@@ -204,30 +225,28 @@ export function MemberPage({ member, me, projects, onUpdated }: Props) {
     }
   };
 
+  const suspending = member.suspended ? (
+    <button type="button" className={phone ? "prow" : "btn"} onClick={() => setSuspended(false)}>
+      {phone ? <strong className="t">Rétablir l'accès</strong> : "Rétablir l'accès"}
+    </button>
+  ) : (
+    <button type="button" className={phone ? "prow danger" : "btn danger"} onClick={() => setConfirming(true)}>
+      {phone ? <strong className="t">Suspendre l'accès</strong> : "Suspendre l'accès"}
+    </button>
+  );
+
   return (
     <>
-      <header className="head">
+      <header className={phone ? "hero" : "head"}>
         <Avatar id={member.id} name={member.displayName} size="lg" />
-        <div className="ident">
+        <div className={phone ? "t" : "ident"}>
           <h1>{member.displayName}</h1>
-          <div className="flex">
+          <div className="flex wrap">
             <span className="mono soft">@{member.username}</span>
             <MemberTags member={member} />
           </div>
         </div>
-        {canSuspend && (
-          <div className="acts">
-            {member.suspended ? (
-              <button type="button" className="btn" onClick={() => setSuspended(false)}>
-                Rétablir l'accès
-              </button>
-            ) : (
-              <button type="button" className="btn danger" onClick={() => setConfirming(true)}>
-                Suspendre l'accès
-              </button>
-            )}
-          </div>
-        )}
+        {canSuspend && !phone && <div className="acts">{suspending}</div>}
       </header>
       {error && (
         <p className="banner bad" role="alert">
@@ -273,6 +292,7 @@ export function MemberPage({ member, me, projects, onUpdated }: Props) {
           </section>
         </div>
       </div>
+      {canSuspend && phone && <div className="plist">{suspending}</div>}
       {confirming && (
         <Confirm
           title={`Suspendre ${member.displayName} ?`}

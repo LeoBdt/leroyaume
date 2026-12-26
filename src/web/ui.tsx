@@ -2,6 +2,7 @@ import { createContext, type ReactNode, useContext, useEffect, useId, useRef, us
 import type { MemberSummary } from "./api";
 import { LOGO_BACKGROUND } from "./environment";
 import { ROLE_LABELS } from "./labels";
+import { usePhone } from "./phone";
 import { Link } from "./router";
 
 const ICONS = {
@@ -146,7 +147,14 @@ export const MemberTags = ({ member }: { member: MemberSummary }) => (
   </span>
 );
 
+/** Pastille carrée d'un état, là où la place manque pour l'écrire. */
+export const Dot = ({ tone, label }: { tone: "ok" | "bad" | "off"; label: string }) => (
+  <span className={`dot ${tone}`} role="img" aria-label={label} title={label} />
+);
+
+/** Sur téléphone, le titre est en haut de l'écran : la page ne le répète pas. */
 export function PageHead({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
+  if (usePhone()) return null;
   return (
     <header className="head">
       <div>
@@ -230,7 +238,7 @@ export const Notice = ({ title, page, children }: { title: string; page?: boolea
 
 export function Switch(props: {
   label: string;
-  hint: ReactNode;
+  hint?: ReactNode;
   checked: boolean;
   disabled?: boolean;
   onChange: (on: boolean) => void;
@@ -248,7 +256,7 @@ export function Switch(props: {
       <i aria-hidden="true" />
       <span>
         <strong>{props.label}</strong>
-        <small>{props.hint}</small>
+        {props.hint && <small>{props.hint}</small>}
       </span>
     </label>
   );
@@ -294,6 +302,30 @@ export function Segments<T extends string>(props: {
   );
 }
 
+/** Choix en puces sur une rangée qui défile, pour le téléphone. */
+export function Chips<T extends string>(props: {
+  label: string;
+  value: T;
+  options: Options<T>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <fieldset className="chips" aria-label={props.label}>
+      {props.options.map(([value, label]) => (
+        <button
+          type="button"
+          className="chip"
+          key={value}
+          aria-pressed={value === props.value}
+          onClick={() => props.onChange(value)}
+        >
+          {label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 /** Choix dans un menu déroulant, à la largeur de son texte. */
 export function Select<T extends string>(props: {
   label: string;
@@ -324,6 +356,7 @@ export function Search(props: {
   label: string;
   placeholder: string;
   value: string;
+  autoFocus?: boolean;
   onChange: (value: string) => void;
 }) {
   return (
@@ -332,6 +365,9 @@ export function Search(props: {
       <input
         className="inp"
         type="search"
+        enterKeyHint="search"
+        // biome-ignore lint/a11y/noAutofocus: le champ vient d'être demandé par son bouton
+        autoFocus={props.autoFocus}
         placeholder={props.placeholder}
         aria-label={props.label}
         value={props.value}

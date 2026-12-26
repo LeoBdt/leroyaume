@@ -5,7 +5,8 @@ import { deploymentOf, PROVIDER_NAMES, PROVIDERS, STATUSES } from "./deployment"
 import { KIND_LABELS } from "./labels";
 import { ProjectCard } from "./ProjectCard";
 import { ProjectMenu } from "./ProjectMenu";
-import { ProjectTable } from "./ProjectTable";
+import { ProjectList, ProjectTable } from "./ProjectTable";
+import { TopActions, usePhone } from "./phone";
 import { type Filters, NO_FILTER, type Sort, selectProjects } from "./project-list";
 import { Link } from "./router";
 import { TrashActions, TrashDelay } from "./Trash";
@@ -41,6 +42,8 @@ export function Projects({
   const [wanted, setFilters] = useState<Filters>(NO_FILTER);
   const [sort, setSort] = useState<Sort>("recent");
   const [view, setView] = useState<View>(storedView);
+  const [searching, setSearching] = useState(false);
+  const phone = usePhone();
 
   const live = projects.filter((project) => project.deletedAt === null);
   const trashed = projects.length - live.length;
@@ -61,6 +64,98 @@ export function Projects({
       // Le choix vaudra pour cette page seulement.
     }
   };
+
+  const none = (
+    <div className="card empty">
+      {active ? (
+        <>
+          <strong>Aucun projet ne correspond</strong>
+          <button type="button" className="btn" onClick={() => setFilters(NO_FILTER)}>
+            Effacer les filtres
+          </button>
+        </>
+      ) : (
+        <strong>Aucun projet</strong>
+      )}
+    </div>
+  );
+  const sorting = (
+    <Select
+      label="Tri"
+      value={sort}
+      options={[
+        ["recent", "Plus récents"],
+        ["name", "Par nom"],
+        ["state", "Par état"],
+      ]}
+      onChange={setSort}
+    />
+  );
+
+  if (phone) {
+    // Une puce par filtre : la toucher de nouveau le retire.
+    const chip = <K extends "provider" | "kind" | "state">(key: K, value: Filters[K], label: string) => (
+      <button
+        type="button"
+        className="chip"
+        key={`${key}-${value}`}
+        aria-pressed={filters[key] === value}
+        onClick={() => filter({ [key]: filters[key] === value ? "all" : value })}
+      >
+        {label}
+      </button>
+    );
+    const unfiltered = (["provider", "kind", "state"] as const).every((key) => filters[key] === "all");
+    return (
+      <>
+        <TopActions>
+          <button
+            type="button"
+            className="btn ghost icon"
+            aria-label="Chercher un projet"
+            aria-expanded={searching}
+            onClick={() => {
+              setSearching(!searching);
+              filter({ query: "" });
+            }}
+          >
+            <Icon name="search" />
+          </button>
+          {canCreate && (
+            <Link className="btn icon" href="/projets/nouveau" aria-label="Nouveau projet">
+              <Icon name="plus" />
+            </Link>
+          )}
+        </TopActions>
+        {searching && (
+          <Search
+            label="Filtrer les projets"
+            placeholder="Nom, adresse, dépôt, membre…"
+            value={filters.query}
+            autoFocus
+            onChange={(query) => filter({ query })}
+          />
+        )}
+        <fieldset className="chips" aria-label="Filtrer les projets">
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={unfiltered}
+            onClick={() => setFilters({ ...NO_FILTER, query: filters.query })}
+          >
+            Tous
+          </button>
+          {chip("state", "mine", "Les miens")}
+          {(["bad", "ok", "off", "never"] as const).map((name) => chip("state", name, STATUSES[name].plural))}
+          {KINDS.map((name) => chip("kind", name, KIND_LABELS[name].plural))}
+          {PROVIDER_NAMES.map((name) => chip("provider", name, PROVIDERS[name]))}
+          {trashed > 0 && chip("state", "trash", `Corbeille (${trashed})`)}
+          {sorting}
+        </fieldset>
+        {shown.length === 0 ? none : <ProjectList projects={shown} onChanged={onChanged} />}
+      </>
+    );
+  }
 
   const count =
     filters.state === "trash"
@@ -107,16 +202,7 @@ export function Projects({
             ]}
             onChange={(state) => filter({ state })}
           />
-          <Select
-            label="Tri"
-            value={sort}
-            options={[
-              ["recent", "Plus récents"],
-              ["name", "Par nom"],
-              ["state", "Par état"],
-            ]}
-            onChange={setSort}
-          />
+          {sorting}
           <Segments
             label="Affichage"
             value={view}
@@ -129,18 +215,7 @@ export function Projects({
         </div>
       </div>
       {shown.length === 0 ? (
-        <div className="card empty">
-          {active ? (
-            <>
-              <strong>Aucun projet ne correspond</strong>
-              <button type="button" className="btn" onClick={() => setFilters(NO_FILTER)}>
-                Effacer les filtres
-              </button>
-            </>
-          ) : (
-            <strong>Aucun projet</strong>
-          )}
-        </div>
+        none
       ) : view === "list" ? (
         <ProjectTable projects={shown} onChanged={onChanged} />
       ) : (

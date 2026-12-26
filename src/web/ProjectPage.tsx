@@ -9,10 +9,11 @@ import {
   type ProjectDetails,
 } from "./api";
 import { arrive, lastKnown, refresh } from "./cache";
-import { deploymentOf } from "./deployment";
+import { deploymentOf, STATUSES } from "./deployment";
 import { addressOf, formatDate, mainService } from "./labels";
-import { KindTags, PrivateTag, ProviderTag, StatusPill } from "./ProjectCard";
+import { KindTags, PrivateMark, PrivateTag, ProviderTag, StatusDot, StatusPill } from "./ProjectCard";
 import { ProjectMenu } from "./ProjectMenu";
+import { BottomBar, TopActions, usePhone } from "./phone";
 import type { Context } from "./project/context";
 import { Domains } from "./project/Domains";
 import { DeployButton, Deployments, Logs, Variables } from "./project/Hosting";
@@ -21,26 +22,111 @@ import { Services } from "./project/Services";
 import { Settings } from "./project/Settings";
 import { Team } from "./project/Team";
 import { Link } from "./router";
-import { Avatar, CardHead, CopyButton, Icon, Loading, Notice, ProjectIcon, Select, Tabs } from "./ui";
+import { Avatar, CardHead, CopyButton, Icon, type IconName, Loading, Notice, ProjectIcon, Select, Tabs } from "./ui";
 
 export const PROJECT_TABS = {
-  "": { label: "Aperçu", View: Overview },
-  services: { label: "Services", View: Services },
-  deploiements: { label: "Déploiements", View: Deployments, count: 0 },
-  journaux: { label: "Journaux", View: Logs, byService: true },
-  variables: { label: "Variables", View: Variables, count: 0, byService: true },
-  domaines: { label: "Domaines", View: Domains, byService: true },
-  equipe: { label: "Équipe", View: Team },
-  reglages: { label: "Réglages", View: Settings },
-} as const;
+  "": { label: "Aperçu", icon: "eye", View: Overview },
+  services: { label: "Services", icon: "box", View: Services },
+  deploiements: { label: "Déploiements", icon: "up", View: Deployments, count: 0 },
+  journaux: { label: "Journaux", icon: "term", View: Logs, byService: true },
+  variables: { label: "Variables", icon: "key", View: Variables, count: 0, byService: true },
+  domaines: { label: "Domaines", icon: "globe", View: Domains, byService: true },
+  equipe: { label: "Équipe", icon: "users", View: Team },
+  reglages: { label: "Réglages", icon: "gear", View: Settings },
+} as const satisfies Record<string, { label: string; icon: IconName; View: unknown; count?: number; byService?: true }>;
+/** L'adresse de l'aperçu sur téléphone, où celle du projet montre la liste de ses pages. */
+export const OVERVIEW = "apercu";
 export type ProjectTab = keyof typeof PROJECT_TABS;
 export const isProjectTab = (value: string): value is ProjectTab => Object.hasOwn(PROJECT_TABS, value);
 
 const TOAST_MS = 4000;
 
-function Header({ project }: { project: Project }) {
+/** Les actions du projet, les mêmes en haut de sa page et en bas de l'écran du téléphone. */
+function actionsOf(project: Project) {
   const { kind, ...main } = mainService(project);
   const address = addressOf(main);
+  if (project.deletedAt !== null) return [];
+  return [
+    kind === "site" && address && (
+      <button type="button" className="btn" disabled key="open">
+        <Icon name="ext" />
+        Voir le site
+      </button>
+    ),
+    kind === "api" && address && <CopyButton key="copy" text={`https://${address}`} label="Copier l'adresse" />,
+    project.access.details && <DeployButton key="deploy" all={project.services.length > 1} />,
+  ].filter(Boolean);
+}
+
+/** L'en-tête sur téléphone : le projet et son adresse. Ses états et ses pages sont dans la liste dessous. */
+function Hero({ project }: { project: Project }) {
+  const actions = actionsOf(project);
+  return (
+    <>
+      {project.deletedAt === null && (
+        <TopActions>
+          <ProjectMenu project={project} />
+        </TopActions>
+      )}
+      <header className="hero">
+        <ProjectIcon id={project.id} name={project.name} icon={project.icon} large />
+        <div className="t">
+          <span className="name">
+            <h1 className="trunc">{project.name}</h1>
+            {project.private && <PrivateMark />}
+          </span>
+          <p className="soft trunc">{addressOf(mainService(project)) ?? "sans adresse publique"}</p>
+        </div>
+      </header>
+      {project.description && <p className="soft about">{project.description}</p>}
+      {actions.length > 0 && <BottomBar>{actions}</BottomBar>}
+    </>
+  );
+}
+
+/** L'ordre de la liste sur téléphone. Les déploiements sont derrière la rangée de l'état. */
+const HUB_ORDER: ProjectTab[] = ["", "services", "journaux", "domaines", "variables", "equipe", "reglages"];
+
+/** Les pages du projet en liste, sur téléphone : chacune a son adresse. */
+function Hub({ project, team }: { project: Project; team: number | undefined }) {
+  const base = `/projets/${project.id}`;
+  const { status } = deploymentOf(project);
+  const counts: Partial<Record<ProjectTab, number | undefined>> = {
+    services: project.services.length,
+    variables: PROJECT_TABS.variables.count,
+    domaines: project.services.filter(({ subdomain }) => subdomain).length,
+    equipe: team,
+  };
+  return (
+    <>
+      <div className="plist">
+        <Link className="prow" href={`${base}/deploiements`}>
+          <StatusDot project={project} />
+          <span className="t">
+            <strong>{STATUSES[status].name}</strong>
+            <small>Déploiements</small>
+          </span>
+          <Icon name="chevron" />
+        </Link>
+      </div>
+      <nav className="plist" aria-label="Sections du projet">
+        {HUB_ORDER.filter((key) => key !== "services" || project.services.length > 1).map((key) => (
+          <Link className="prow" key={key} href={`${base}/${key || OVERVIEW}`}>
+            <Icon name={PROJECT_TABS[key].icon} />
+            <strong className="t">{PROJECT_TABS[key].label}</strong>
+            {counts[key] !== undefined && <span className="soft">{counts[key]}</span>}
+            <Icon name="chevron" />
+          </Link>
+        ))}
+      </nav>
+    </>
+  );
+}
+
+function Header({ project }: { project: Project }) {
+  const main = mainService(project);
+  const address = addressOf(main);
+  const actions = actionsOf(project);
   return (
     <header className="head">
       <ProjectIcon id={project.id} name={project.name} icon={project.icon} large />
@@ -60,14 +146,7 @@ function Header({ project }: { project: Project }) {
       </div>
       {project.deletedAt === null && (
         <div className="acts flex">
-          {kind === "site" && address && (
-            <button type="button" className="btn" disabled>
-              <Icon name="ext" />
-              Voir le site
-            </button>
-          )}
-          {kind === "api" && address && <CopyButton text={`https://${address}`} label="Copier l'adresse" />}
-          {project.access.details && <DeployButton all={project.services.length > 1} />}
+          {actions}
           <ProjectMenu project={project} />
         </div>
       )}
@@ -108,12 +187,15 @@ const PublicSheet = ({ project }: { project: Project }) => (
 export function ProjectPage(props: {
   id: string;
   tab: ProjectTab;
+  /** Sur téléphone, à l'adresse du projet : la liste de ses pages tient lieu d'onglets. */
+  hub: boolean;
   me: Member;
   members: MemberSummary[];
   projects: Project[];
   onChanged: () => Promise<void>;
 }) {
-  const { id, tab, projects, onChanged } = props;
+  const { id, tab, hub, projects, onChanged } = props;
+  const phone = usePhone();
   const [details, setDetails] = useState(() => lastKnown<ProjectDetails>(KEYS.project(id)));
   const [chosen, setChosen] = useState<string | null>(null);
   const [failure, setFailure] = useState<Error | null>(null);
@@ -179,7 +261,7 @@ export function ProjectPage(props: {
 
   return (
     <>
-      <Header project={project} />
+      {!phone ? <Header project={project} /> : hub && <Hero project={project} />}
       {project.deletedAt !== null ? (
         <Notice title="Ce projet est dans la corbeille">
           <Link className="btn" href="/projets">
@@ -187,7 +269,7 @@ export function ProjectPage(props: {
           </Link>
         </Notice>
       ) : !settings ? (
-        tab === "" ? (
+        tab === "" && (hub || !phone) ? (
           <PublicSheet project={project} />
         ) : (
           <Notice title="Cette page est réservée à l'équipe du projet" />
@@ -200,19 +282,21 @@ export function ProjectPage(props: {
               Tu peux consulter ce projet, sans le modifier.
             </p>
           )}
-          <Tabs
-            label="Sections du projet"
-            items={Object.entries(PROJECT_TABS)
-              // Un projet d'un seul service se règle sans cet onglet.
-              .filter(([key]) => key !== "services" || several || tab === "services")
-              .map(([key, entry]) => ({
-                href: key ? `${base}/${key}` : base,
-                label: entry.label,
-                active: key === tab,
-                ...("count" in entry && { count: entry.count }),
-                ...(key === "services" && { count: project.services.length }),
-              }))}
-          />
+          {!phone && (
+            <Tabs
+              label="Sections du projet"
+              items={Object.entries(PROJECT_TABS)
+                // Un projet d'un seul service se règle sans cet onglet.
+                .filter(([key]) => key !== "services" || several || tab === "services")
+                .map(([key, entry]) => ({
+                  href: key ? `${base}/${key}` : base,
+                  label: entry.label,
+                  active: key === tab,
+                  ...("count" in entry && { count: entry.count }),
+                  ...(key === "services" && { count: project.services.length }),
+                }))}
+            />
+          )}
           {several && "byService" in shown && (
             <div className="filters">
               <Select
@@ -223,7 +307,9 @@ export function ProjectPage(props: {
               />
             </div>
           )}
-          {!details && tab === "equipe" ? (
+          {hub ? (
+            <Hub project={project} team={details?.team.length} />
+          ) : !details && tab === "equipe" ? (
             <section className="card" aria-busy="true" aria-label="Équipe">
               <Loading />
             </section>
