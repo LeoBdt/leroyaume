@@ -18,6 +18,9 @@ export default {
       console.error("unhandled", error instanceof Error ? error.name : "unknown");
       response = json({ error: "internal" }, 500);
     }
-    return withSecurityHeaders(response, env.ENVIRONMENT);
+    const secured = withSecurityHeaders(response, env.ENVIRONMENT);
+    // Un onglet déjà ouvert y voit qu'une autre version est en ligne.
+    secured.headers.set("X-Site-Commit", import.meta.env.VITE_COMMIT);
+    return secured;
   },
 } satisfies ExportedHandler<Env>;
