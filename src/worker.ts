@@ -1,4 +1,4 @@
-import { withPreview } from "./http/preview";
+import { iconRequest, withPreview } from "./http/preview";
 import { handleApi, json } from "./http/router";
 import { redirectToHttps, withSecurityHeaders } from "./http/security";
 
@@ -12,7 +12,7 @@ export default {
     try {
       response = pathname.startsWith("/api/")
         ? await handleApi(request, env)
-        : withPreview(await env.ASSETS.fetch(request), pathname, env.ENVIRONMENT);
+        : withPreview(await env.ASSETS.fetch(iconRequest(request, env.ENVIRONMENT)), pathname, env.ENVIRONMENT);
     } catch (error) {
       // Le détail part dans les journaux du Worker, jamais dans la réponse.
       console.error("unhandled", error instanceof Error ? error.name : "unknown");

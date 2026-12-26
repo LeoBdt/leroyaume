@@ -3,12 +3,16 @@ import { describe, expect, it } from "vitest";
 import html from "../index.html?raw";
 import card from "../public/card.png?inline";
 import cardPreprod from "../public/card-preprod.png?inline";
+import icon from "../public/icon.png?inline";
+import iconPreprod from "../public/icon-preprod.png?inline";
 import worker from "../src/worker";
 
 const bytesOf = (dataUrl: string) => Uint8Array.from(atob(dataUrl.split(",")[1] ?? ""), (char) => char.charCodeAt(0));
 const IMAGES = new Map([
   ["/card.png", bytesOf(card)],
   ["/card-preprod.png", bytesOf(cardPreprod)],
+  ["/icon.png", bytesOf(icon)],
+  ["/icon-preprod.png", bytesOf(iconPreprod)],
 ]);
 
 /** Les fichiers du site, servis comme en ligne : une adresse inconnue reçoit la page d'accueil. */
@@ -20,11 +24,17 @@ const ASSETS = {
 } as unknown as Env["ASSETS"];
 
 const SITES = [
-  { environment: "production", origin: "https://leroyaume.fun", image: "/card.png", color: "#4a90e2" },
-  { environment: "preprod", origin: "https://preprod.leroyaume.fun", image: "/card-preprod.png", color: "#bf3529" },
+  { environment: "production", origin: "https://leroyaume.fun", image: "/card.png", mark: "", color: "#4a90e2" },
+  {
+    environment: "preprod",
+    origin: "https://preprod.leroyaume.fun",
+    image: "/card-preprod.png",
+    mark: "-preprod",
+    color: "#bf3529",
+  },
 ];
 
-for (const { environment, origin, image, color } of SITES) {
+for (const { environment, origin, image, mark, color } of SITES) {
   // Comme un robot d'aperçu : aucun cookie.
   const visit = (path: string) =>
     worker.fetch(
@@ -86,6 +96,18 @@ for (const { environment, origin, image, color } of SITES) {
       expect(view.getUint32(0)).toBe(0x89504e47);
       expect([view.getUint32(16), view.getUint32(20)]).toEqual([1200, 630]);
       expect(data.byteLength).toBeLessThan(100_000);
+    });
+
+    it("a son icône d'onglet sans connexion, même demandée à l'adresse classique", async () => {
+      const links = [...(await read("/")).text.matchAll(/<link rel="[^"]+"[^>]* href="([^"]+)"/g)].map(
+        ([, href]) => href,
+      );
+      expect(links).toEqual(
+        ["png", "svg", "png"].map((type) => `/icon${mark}.${type}`).concat(`/manifest${mark}.webmanifest`),
+      );
+      const response = await visit("/favicon.ico");
+      expect(response.headers.get("Content-Type")).toBe("image/png");
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(IMAGES.get(`/icon${mark}.png`));
     });
 
     it("reste hors des moteurs de recherche, avec ses protections", async () => {

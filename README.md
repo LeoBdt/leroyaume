@@ -71,7 +71,7 @@ Ce que couvrent les tests :
 | `test/github.spec.ts`         | Liaison GitHub (simulé), actualisation sans GitHub, pannes, jeton révoqué, jamais gardé.   |
 | `test/detect.spec.ts`         | Type deviné d'après les fichiers, accès limité à un dépôt et rendu.                        |
 | `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site, et le commit ne suit la version qu'ailleurs.      |
-| `test/preview.spec.ts`        | Aperçu de lien dans les deux environnements : balises, image, rien sur un projet.          |
+| `test/preview.spec.ts`        | Aperçu de lien et icône dans les deux environnements, sans rien dire d'un projet.          |
 | `test/phone.spec.ts`          | Plein écran depuis l'écran d'accueil, avec l'icône de l'environnement.                     |
 | `test/freshness.spec.ts`      | Un onglet resté ouvert repère qu'une autre version est en ligne.                           |
 | `test/moves.spec.ts`          | Sens du glissement entre deux écrans : aller, retour, onglets, étapes, redirections.       |
