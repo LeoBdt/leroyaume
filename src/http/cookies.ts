@@ -3,6 +3,7 @@
 export const SESSION_COOKIE = "__Host-session";
 export const LOGIN_COOKIE = "__Host-login";
 export const GITHUB_COOKIE = "__Host-github";
+export const HOST_COOKIE = "__Host-hebergeur";
 
 export function readCookie(request: Request, name: string): string | null {
   for (const part of (request.headers.get("Cookie") ?? "").split(";")) {

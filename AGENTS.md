@@ -37,7 +37,10 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
   comme une documentation. Aucune interface, API ou outil MCP ne permet de lire, saisir ou modifier une
   valeur, ni pour un membre ni pour un agent : elle se règle chez l'hébergeur. Aucune valeur n'est stockée
   chez nous ni n'apparaît dans un journal, un message d'erreur ou une trace.
-- Les secrets du site (jetons des hébergeurs, clé de l'application GitHub, secret Discord) vivent dans
+- Un compte d'hébergeur se relie en passant par l'hébergeur : son mot de passe n'est jamais demandé. L'accès reçu est la
+  seule exception à la règle suivante : il y en a un par membre, donc il est dans la base, chiffré avec une clé qui n'est
+  que dans le coffre. Il n'est jamais renvoyé, ni écrit dans un journal.
+- Les secrets du site (clé de chiffrement des accès, clé de l'application GitHub, secret Discord) vivent dans
   le coffre de secrets de la plateforme, jamais dans la base ni dans le code, avec le périmètre minimal.
 - Chaque nouvelle dépendance se justifie dans la PR (ce qu'elle remplace, qui la maintient). Préférer
   la bibliothèque standard. Versions verrouillées, scripts d'installation bloqués, délai avant
@@ -58,6 +61,8 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
 - Trois rôles : **Utilisateur** (par défaut, ses propres projets), **Admonce** (gère aussi les projets des
   autres, suspend un Utilisateur, voit le journal), **Fullonce** (tout). Chaque droit s'ajoute ou se retire
   ensuite par personne. La liste des droits et de ce que donne chaque rôle est dans `src/core/permissions.ts`.
+- Un projet tourne sur le compte d'hébergeur de son propriétaire, ou sur le compte commun du Royaume. Se servir du compte
+  commun est un droit, que l'Utilisateur n'a pas ; le relier demande la gestion des paramètres du site.
 - 5 projets par personne par défaut, limite réglable pour chacun.
 - Les fondateurs (`FOUNDER_IDS`) ont tous les droits et personne ne peut y toucher.
 - On ne donne pas un droit qu'on n'a pas, on n'agit pas sur quelqu'un qui en a plus que soi, et on ne change
