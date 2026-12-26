@@ -47,22 +47,29 @@ export function useFoot(foot: HTMLElement | null): void {
       root.classList.toggle("typing", lift !== null);
       root.style.setProperty("--keyboard", `${raised}px`);
     };
+    // Une barre remontée ne doit pas couvrir le champ qu'on remplit.
+    const reveal = () => {
+      place();
+      const field = document.activeElement?.getBoundingClientRect();
+      const covered = field ? field.bottom + 21 - foot.getBoundingClientRect().top : 0;
+      if (root.classList.contains("typing") && covered > 0) window.scrollBy(0, covered);
+    };
     // Toucher un bouton de la barre quitte le champ : elle ne redescend qu'après, pour ne pas fuir sous le doigt.
     let later = 0;
     const settle = () => {
       clearTimeout(later);
-      later = window.setTimeout(place, 300);
+      later = window.setTimeout(reveal, 300);
     };
     const size = new ResizeObserver(() => root.style.setProperty("--foot", `${foot.offsetHeight}px`));
     size.observe(foot);
-    viewport?.addEventListener("resize", place);
+    viewport?.addEventListener("resize", reveal);
     viewport?.addEventListener("scroll", place);
     document.addEventListener("focusin", settle);
     document.addEventListener("focusout", settle);
     return () => {
       clearTimeout(later);
       size.disconnect();
-      viewport?.removeEventListener("resize", place);
+      viewport?.removeEventListener("resize", reveal);
       viewport?.removeEventListener("scroll", place);
       document.removeEventListener("focusin", settle);
       document.removeEventListener("focusout", settle);
