@@ -16,7 +16,7 @@ import { addressOf, DOMAIN, KIND_LABELS } from "../labels";
 import { ProviderTag } from "../ProjectCard";
 import { RepositoryField } from "../Repository";
 import { Link, navigate } from "../router";
-import { Avatar, CardHead, Confirm, Field, Icon, Segments, Switch } from "../ui";
+import { Avatar, CardHead, Choice, Confirm, Field, Icon, Segments, Switch } from "../ui";
 import { type Context, NOUNS } from "./context";
 import { ReleaseAddress } from "./Domains";
 import { IconCard } from "./IconCard";
@@ -261,13 +261,13 @@ function Owner({ details: { project, team }, busy, act }: Context) {
           {heir ? (
             <Field label="Nouveau responsable" hint="Seule une personne de l'équipe peut le devenir.">
               {(field) => (
-                <select {...field} className="inp" value={heir.id} onChange={(event) => setChosen(event.target.value)}>
+                <Choice {...field} value={heir.id} onChange={(event) => setChosen(event.target.value)}>
                   {heirs.map((person) => (
                     <option key={person.id} value={person.id}>
                       {person.displayName} (@{person.username})
                     </option>
                   ))}
-                </select>
+                </Choice>
               )}
             </Field>
           ) : (

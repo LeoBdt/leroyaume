@@ -1,4 +1,13 @@
-import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import type { MemberSummary } from "./api";
 import { LOGO_BACKGROUND } from "./environment";
 import { ROLE_LABELS } from "./labels";
@@ -326,6 +335,16 @@ export function Chips<T extends string>(props: {
   );
 }
 
+/** Le menu déroulant du site : celui du navigateur n'a pas la même hauteur partout. */
+export function Choice(props: ComponentProps<"select">) {
+  return (
+    <span className="select">
+      <select className="inp" {...props} />
+      <Icon name="down" />
+    </span>
+  );
+}
+
 /** Choix dans un menu déroulant, à la largeur de son texte. */
 export function Select<T extends string>(props: {
   label: string;
@@ -334,21 +353,13 @@ export function Select<T extends string>(props: {
   onChange: (value: T) => void;
 }) {
   return (
-    <span className="select">
-      <select
-        className="inp"
-        aria-label={props.label}
-        value={props.value}
-        onChange={(event) => props.onChange(event.target.value as T)}
-      >
-        {props.options.map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-      <Icon name="down" />
-    </span>
+    <Choice aria-label={props.label} value={props.value} onChange={(event) => props.onChange(event.target.value as T)}>
+      {props.options.map(([value, label]) => (
+        <option key={value} value={value}>
+          {label}
+        </option>
+      ))}
+    </Choice>
   );
 }
 

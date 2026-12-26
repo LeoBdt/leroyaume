@@ -1175,14 +1175,14 @@ kbd {
 }
 .select .inp {
   appearance: none;
-  padding-right: 21px;
+  padding-right: 34px;
   font-size: 14px;
   cursor: pointer;
 }
 .select .ic {
   position: absolute;
   top: 0;
-  right: 5px;
+  right: 13px;
   height: 100%;
   width: 13px;
   color: var(--soft);
@@ -1603,10 +1603,8 @@ ul.opts {
   padding: 8px 13px;
   background: #15171c;
   color: #edebe5;
-  border: 1px solid #292d36;
   border-radius: var(--r-sm);
   font-size: 14px;
-  box-shadow: var(--shadow);
 }
 .toast::before {
   content: "";
@@ -1731,8 +1729,8 @@ select.inp {
 .rows a {
   font-weight: 600;
 }
-.team td .inp {
-  width: auto;
+.team td .select {
+  width: fit-content;
 }
 .adder {
   display: flex;
@@ -1995,7 +1993,7 @@ select.inp {
     position: fixed;
     left: 0;
     right: 0;
-    bottom: var(--keyboard, 0);
+    bottom: 0;
     z-index: 5;
     background: var(--surface);
   }
@@ -2029,12 +2027,26 @@ select.inp {
     color: var(--soft);
     text-align: center;
   }
-  /* Le clavier prend la moitié de l'écran : le menu lui laisse la place, la barre d'action reste au-dessus. */
-  .typing .pnav {
-    display: none;
-  }
-  .typing .pbar {
-    padding-bottom: 13px;
+  /*
+   * Pendant la saisie, rien n'est fixé en bas : Safari place mal un élément fixe quand son clavier est ouvert. La
+   * barre d'action suit le contenu, et le menu laisse la place.
+   */
+  .phone:has(input:not([type="checkbox"], [type="file"]):focus, textarea:focus) {
+    padding-bottom: 0;
+    .main {
+      flex: none;
+    }
+    .pfoot {
+      position: static;
+      background: none;
+    }
+    .pbar {
+      padding-top: 0;
+      border-top: 0;
+    }
+    .pnav {
+      display: none;
+    }
   }
   .pnav a {
     display: grid;
@@ -2095,8 +2107,13 @@ select.inp {
     min-height: 48px;
     font-size: 16px;
   }
-  .limit .inp {
+  .limit .inp,
+  .select .inp {
     font-size: 16px;
+  }
+  /* Dans une ligne, une liste a la hauteur du bouton d'à côté. */
+  td .inp {
+    min-height: 44px;
   }
   .addon span {
     font-size: 14px;
@@ -2260,6 +2277,7 @@ select.inp {
   /* Un champ dans une rangée : son nom au-dessus, sa valeur à modifier sur place. */
   .prow > .field {
     flex: 1;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0;
     min-width: 0;
   }
@@ -2342,7 +2360,7 @@ select.inp {
     cursor: pointer;
   }
   .chips .select .inp {
-    padding-right: 21px;
+    padding-right: 34px;
   }
   .chip[aria-pressed="true"] {
     background: var(--ink);
@@ -2506,8 +2524,8 @@ select.inp {
   .toast {
     left: 13px;
     right: 13px;
-    /* Juste au-dessus de ce qui occupe le bas de l'écran : menu, bouton, clavier, ou rien. */
-    bottom: calc(max(var(--foot, 0px), env(safe-area-inset-bottom)) + var(--keyboard, 0px) + 13px);
+    /* Juste au-dessus de ce qui occupe le bas de l'écran : menu, bouton, ou rien. */
+    bottom: calc(max(var(--foot, 0px), env(safe-area-inset-bottom)) + 13px);
     max-width: none;
   }
   .keys {

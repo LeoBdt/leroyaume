@@ -1,4 +1,12 @@
-import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import {
+  createContext,
+  type MouseEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 
 /** Ce qui change sur un téléphone : la disposition des écrans. Les données et les règles restent communes. */
@@ -16,65 +24,15 @@ export function usePhone(): boolean {
   );
 }
 
-/** Une barre d'outils du navigateur est toujours plus petite que ça, un clavier jamais. */
-const KEYBOARD_MIN = 120;
-
-/**
- * De combien remonter le bas de l'écran pour passer au-dessus du clavier, ou `null` s'il est fermé. Safari pose le
- * clavier sur la page sans la réduire : `bottom` est le bas de la page, `visible` ce qu'il en reste à voir.
- */
-export function keyboardLift(
-  bottom: number,
-  visible: { height: number; offsetTop: number; scale: number },
-): number | null {
-  // Un zoom réduit aussi la partie visible.
-  if (visible.scale > 1.01 || bottom - visible.height < KEYBOARD_MIN) return null;
-  return Math.max(Math.round(bottom - visible.height - visible.offsetTop), 0);
-}
-
-/** Garde le bas de l'écran au-dessus du clavier, et réserve sa place sous le contenu. */
+/** Réserve sous le contenu la place de ce qui est fixé en bas de l'écran. */
 export function useFoot(foot: HTMLElement | null): void {
   useEffect(() => {
     if (!foot) return;
     const root = document.documentElement;
-    const viewport = window.visualViewport;
-    let raised = 0;
-    const place = () => {
-      // Sans champ actif, la mesure ne compte pas : Safari la garde parfois après la fermeture du clavier.
-      const typing = document.activeElement?.matches("input:not([type=checkbox], [type=file]), textarea");
-      const lift = typing && viewport ? keyboardLift(foot.getBoundingClientRect().bottom + raised, viewport) : null;
-      raised = lift ?? 0;
-      root.classList.toggle("typing", lift !== null);
-      root.style.setProperty("--keyboard", `${raised}px`);
-    };
-    // Une barre remontée ne doit pas couvrir le champ qu'on remplit.
-    const reveal = () => {
-      place();
-      const field = document.activeElement?.getBoundingClientRect();
-      const covered = field ? field.bottom + 21 - foot.getBoundingClientRect().top : 0;
-      if (root.classList.contains("typing") && covered > 0) window.scrollBy(0, covered);
-    };
-    // Toucher un bouton de la barre quitte le champ : elle ne redescend qu'après, pour ne pas fuir sous le doigt.
-    let later = 0;
-    const settle = () => {
-      clearTimeout(later);
-      later = window.setTimeout(reveal, 300);
-    };
     const size = new ResizeObserver(() => root.style.setProperty("--foot", `${foot.offsetHeight}px`));
     size.observe(foot);
-    viewport?.addEventListener("resize", reveal);
-    viewport?.addEventListener("scroll", place);
-    document.addEventListener("focusin", settle);
-    document.addEventListener("focusout", settle);
     return () => {
-      clearTimeout(later);
       size.disconnect();
-      viewport?.removeEventListener("resize", reveal);
-      viewport?.removeEventListener("scroll", place);
-      document.removeEventListener("focusin", settle);
-      document.removeEventListener("focusout", settle);
-      root.classList.remove("typing");
-      root.style.removeProperty("--keyboard");
       root.style.removeProperty("--foot");
     };
   }, [foot]);
@@ -120,8 +78,23 @@ export function TopActions({ children }: { children: ReactNode }) {
   return actions && createPortal(children, actions);
 }
 
-/** La barre collée en bas de l'écran, sous le pouce. */
+/** Appuyer sur la barre ne quitte pas le champ : sinon elle bougerait sous le doigt avant de recevoir l'appui. */
+const keepField = (event: MouseEvent) => event.preventDefault();
+
+/** L'appui reçu, on quitte le champ pour fermer le clavier et laisser voir le résultat. */
+const leaveField = () => (document.activeElement as HTMLElement | null)?.blur();
+
+/** La barre collée en bas de l'écran, sous le pouce. Pendant la saisie, elle suit le contenu (`styles.css`). */
 export function BottomBar({ children }: { children: ReactNode }) {
   const { bar } = useContext(FrameContext);
-  return bar && createPortal(<div className="pbar">{children}</div>, bar);
+  return (
+    bar &&
+    createPortal(
+      // biome-ignore lint/a11y/noStaticElementInteractions: les boutons restent les seules commandes.
+      <div className="pbar" role="presentation" onMouseDown={keepField} onClickCapture={leaveField}>
+        {children}
+      </div>,
+      bar,
+    )
+  );
 }
