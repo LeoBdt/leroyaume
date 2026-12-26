@@ -47,6 +47,10 @@ export default defineConfig(({ mode }) => {
         DISCORD_GUILD_ID: bindings.secret(),
         GITHUB_CLIENT_SECRET: bindings.secret(),
         GITHUB_PRIVATE_KEY: bindings.secret(), // format PKCS#8, en base64
+        // Application du site chez Railway. Sans identifiant, relier un compte Railway reste indisponible.
+        RAILWAY_CLIENT_ID: bindings.text(""),
+        RAILWAY_CLIENT_SECRET: bindings.secret(),
+        HOST_TOKENS_KEY: bindings.secret(), // chiffre les accès aux comptes d'hébergeur : 32 octets en base64
         FOUNDER_IDS: bindings.secret(), // identifiants Discord séparés par des virgules
       },
     },

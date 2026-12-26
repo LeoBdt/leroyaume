@@ -1,0 +1,66 @@
+import { sha256 } from "../sessions";
+import type { HostModule } from "./contract";
+
+const OAUTH = "https://backboard.railway.com/oauth";
+
+/**
+ * La personne choisit elle-même les espaces de travail que le site peut utiliser. Railway exige `email` et `profile`
+ * pour les lister : l'adresse e-mail reçue n'est ni lue ni gardée.
+ */
+const SCOPE = "openid email profile offline_access workspace:member";
+
+const LABEL_MAX = 60;
+
+async function read(step: string, response: Response): Promise<Record<string, unknown>> {
+  if (!response.ok) throw new Error(`railway_${step}_${response.status}`);
+  const body: unknown = await response.json();
+  if (typeof body !== "object" || body === null) throw new Error(`railway_${step}_shape`);
+  return body as Record<string, unknown>;
+}
+
+const isText = (value: unknown, max: number): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= max;
+
+export const railway: HostModule = {
+  name: "Railway",
+
+  async authorizeUrl(app, { redirectUri, state, verifier }) {
+    const query = new URLSearchParams({
+      response_type: "code",
+      client_id: app.clientId,
+      redirect_uri: redirectUri,
+      scope: SCOPE,
+      state,
+      code_challenge: await sha256(verifier),
+      code_challenge_method: "S256",
+      // Sans cet écran, Railway ne donne pas d'accès durable.
+      prompt: "consent",
+    });
+    return `${OAUTH}/auth?${query}`;
+  },
+
+  async openAccount(app, { redirectUri, verifier }, code) {
+    const exchange = await fetch(`${OAUTH}/token`, {
+      method: "POST",
+      headers: { Accept: "application/json", Authorization: `Basic ${btoa(`${app.clientId}:${app.clientSecret}`)}` },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: verifier,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    const { access_token: access, refresh_token: token } = await read("token", exchange);
+    if (!isText(access, 10_000) || !isText(token, 10_000)) throw new Error("railway_token_shape");
+
+    const profile = await fetch(`${OAUTH}/me`, {
+      headers: { Accept: "application/json", Authorization: `Bearer ${access}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    const { sub, name } = await read("profile", profile);
+    if (!isText(sub, 200)) throw new Error("railway_profile_shape");
+    const label = typeof name === "string" ? name.trim().slice(0, LABEL_MAX) : "";
+    return { externalId: sub, label: label || "Compte Railway", token };
+  },
+};

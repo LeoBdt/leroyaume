@@ -1,6 +1,7 @@
 import type { Permission, Role } from "../core/permissions";
 import type { Kind, ProjectRole } from "../core/project-rules";
 import type { Activity, MemberSummary, Project } from "./api";
+import { HOSTS } from "./deployment";
 
 export const ROLE_LABELS: Record<Role, { name: string; hint: string }> = {
   utilisateur: { name: "Utilisateur", hint: "Crée et gère ses propres projets." },
@@ -11,6 +12,10 @@ export const ROLE_LABELS: Record<Role, { name: string; hint: string }> = {
 export const PERMISSION_LABELS: Record<Permission, { name: string; hint: string }> = {
   "projects.create": { name: "Créer des projets", hint: "Dans la limite fixée pour cette personne." },
   "projects.manage_all": { name: "Gérer les projets des autres", hint: "Voir, déployer et régler tous les projets." },
+  "hosts.use_shared": {
+    name: "Utiliser les comptes communs",
+    hint: "Faire tourner ses projets sur les comptes d'hébergeur du Royaume.",
+  },
   "projects.delete_all": {
     name: "Supprimer les projets des autres",
     hint: "Mettre à la corbeille, restaurer, effacer.",
@@ -117,6 +122,11 @@ export function describeActivity(
   }
   if (entry.action === "github.connect") return { what: `GitHub relié (${detail.repositories} dépôts)`, reason };
   if (entry.action === "github.refresh") return { what: `Dépôts GitHub actualisés (${detail.repositories})`, reason };
+  if (entry.action === "host.connect" || entry.action === "host.disconnect") {
+    const name = HOSTS.find(({ id }) => id === detail.host)?.name ?? "hébergeur";
+    const verb = entry.action === "host.connect" ? "relié" : "délié";
+    return { what: detail.shared ? `Compte ${name} du Royaume ${verb}` : `Compte ${name} ${verb}`, reason };
+  }
   if (entry.action === "github.disconnect") return { what: "GitHub retiré", reason };
   const parts: string[] = [];
   if (typeof detail.role === "string") {
