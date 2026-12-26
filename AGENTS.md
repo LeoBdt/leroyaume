@@ -114,7 +114,8 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
 - Aucun texte sous 13 px (12 px pour les étiquettes en chasse fixe). Le gris sert au secondaire seulement.
 - Les espacements (marges, espacements internes, écarts) suivent la suite de Fibonacci, en pixels :
   1, 2, 3, 5, 8, 13, 21, 34, 55, 89. Aucune autre valeur. Le contrôle `?lint` le vérifie.
-- Tout écran est contrôlé en grande fenêtre (environ 2030 px de large) et en 1440 px avant d'être rendu.
+- Tout écran est contrôlé en grande fenêtre (environ 2030 px de large), en 1440 px et sur téléphone (390 px) avant
+  d'être rendu.
 
 ## Maquette de référence
 
