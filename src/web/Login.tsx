@@ -38,6 +38,7 @@ export function Login() {
           <p className="hint">
             Réservé aux membres du serveur. <Link href="/confidentialite">Confidentialité</Link>
           </p>
+          <p className="hint">Site indépendant, non affilié à Discord.</p>
         </div>
       </div>
     </main>
