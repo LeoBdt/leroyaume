@@ -3,7 +3,7 @@ import type { Project } from "./api";
 import { deploymentOf, PROVIDERS, type Provider, STATUSES } from "./deployment";
 import { addressOf, formatAgo, KIND_LABELS, mainService } from "./labels";
 import { Link } from "./router";
-import { Avatar, Icon, Pill, ProjectIcon, Tag } from "./ui";
+import { Avatar, Dot, Icon, Pill, ProjectIcon, Tag } from "./ui";
 
 export const PrivateTag = () => (
   <span className="tag flex">
@@ -33,6 +33,11 @@ export const KindTags = ({ project }: { project: Pick<Project, "services"> }) =>
 export function StatusPill({ project }: { project: Pick<Project, "id"> }) {
   const { status } = deploymentOf(project);
   return <Pill tone={status === "never" ? "off" : status}>{STATUSES[status].name}</Pill>;
+}
+
+export function StatusDot({ project }: { project: Pick<Project, "id"> }) {
+  const { status } = deploymentOf(project);
+  return <Dot tone={status === "never" ? "off" : status} label={STATUSES[status].name} />;
 }
 
 type Shown = Pick<Project, "id" | "name" | "description" | "services" | "private" | "ownerId" | "ownerName" | "icon">;

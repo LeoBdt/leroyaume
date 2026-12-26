@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, connectGithub, disconnectGithub, fetchGithub, type Github, KEYS, refreshGithub } from "./api";
 import { arrive, lastKnown, refresh } from "./cache";
 import { formatAgo } from "./labels";
-import { CardHead, Confirm, Field, Icon, Loading } from "./ui";
+import { CardHead, Choice, Confirm, Field, Icon, Loading } from "./ui";
 
 /** Compte GitHub de la personne connectée, et choix d'un dépôt. */
 
@@ -120,7 +120,7 @@ export function RepositoryField(props: {
     <div>
       <Field label={props.label} error={error}>
         {(field) => (
-          <select
+          <Choice
             {...field}
             className="inp mono"
             value={value}
@@ -134,7 +134,7 @@ export function RepositoryField(props: {
                 {name}
               </option>
             ))}
-          </select>
+          </Choice>
         )}
       </Field>
       {github && (

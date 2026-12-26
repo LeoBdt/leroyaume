@@ -12,12 +12,14 @@ import {
 } from "./api";
 import { arrive } from "./cache";
 import { Login } from "./Login";
+import { Me } from "./Me";
 import { MemberPage } from "./MemberPage";
 import { Members } from "./Members";
 import { NewProject } from "./NewProject";
 import { Privacy } from "./Privacy";
-import { isProjectTab, PROJECT_TABS, ProjectPage } from "./ProjectPage";
+import { isProjectTab, OVERVIEW, PROJECT_TABS, ProjectPage } from "./ProjectPage";
 import { Projects } from "./Projects";
+import { usePhone } from "./phone";
 import { navigate, usePath } from "./router";
 import { Shell } from "./Shell";
 import { Faces, Notice } from "./ui";
@@ -99,7 +101,12 @@ function Pages(props: {
   onMember: (updated: MemberSummary) => void;
 }) {
   const { me, members, projects, path, onProjects } = props;
+  const phone = usePhone();
   const shell = { me, members, projects };
+  // « Moi » n'existe que sur téléphone : ailleurs, ses actions sont dans le menu du compte.
+  useEffect(() => {
+    if (path === "/moi" && !phone) navigate(`/membres/${me.id}`, true);
+  }, [path, phone, me.id]);
   const id = path.match(/^\/membres\/(\d+)$/)?.[1];
   const member = members.find((candidate) => candidate.id === id);
 
@@ -109,6 +116,7 @@ function Pages(props: {
         {...shell}
         section="membres"
         crumbs={[{ label: "Membres", href: "/membres" }, { label: member.displayName }]}
+        bare
       >
         <MemberPage key={member.id} member={member} me={me} projects={projects} onUpdated={props.onMember} />
       </Shell>
@@ -132,10 +140,13 @@ function Pages(props: {
       </Shell>
     );
   }
-  const [, projectId, tab = ""] = path.match(/^\/projets\/([0-9a-f]{16})(?:\/([a-z]+))?$/) ?? [];
+  const [, projectId, asked = ""] = path.match(/^\/projets\/([0-9a-f]{16})(?:\/([a-z]+))?$/) ?? [];
+  // Sur téléphone, l'adresse du projet montre la liste de ses pages, et l'aperçu a la sienne.
+  const tab = asked === OVERVIEW ? "" : asked;
   if (projectId && isProjectTab(tab)) {
     const name = projects.find((project) => project.id === projectId)?.name ?? "Projet";
-    const page = tab ? PROJECT_TABS[tab].label : null;
+    const hub = phone && asked === "";
+    const page = tab || (phone && !hub) ? PROJECT_TABS[tab].label : null;
     return (
       <Shell
         {...shell}
@@ -145,11 +156,13 @@ function Pages(props: {
           page ? { label: name, href: `/projets/${projectId}` } : { label: name },
           ...(page ? [{ label: page }] : []),
         ]}
+        bare={hub}
       >
         <ProjectPage
           key={projectId}
           id={projectId}
           tab={tab}
+          hub={hub}
           me={me}
           members={members}
           projects={projects}
@@ -161,7 +174,7 @@ function Pages(props: {
   if (path === "/membres") {
     return (
       <Shell {...shell} section="membres" crumbs={[{ label: "Membres" }]}>
-        <Members members={members} meId={me.id} />
+        <Members members={members} projects={projects} meId={me.id} />
       </Shell>
     );
   }
@@ -169,6 +182,13 @@ function Pages(props: {
     return (
       <Shell {...shell} section="journal" crumbs={[{ label: "Journal" }]}>
         <ActivityPage members={members} />
+      </Shell>
+    );
+  }
+  if (path === "/moi" && phone) {
+    return (
+      <Shell {...shell} section="moi" crumbs={[{ label: "Moi" }]}>
+        <Me me={me} />
       </Shell>
     );
   }

@@ -11,6 +11,7 @@ import {
 } from "../core/permissions";
 import { type Member, type MemberChange, type MemberSummary, type Project, updateMember } from "./api";
 import { addressOf, formatAgo, formatDate, KIND_LABELS, mainService, PERMISSION_LABELS, ROLE_LABELS } from "./labels";
+import { BottomBar, TopIdentity, usePhone } from "./phone";
 import { GithubCard } from "./Repository";
 import { Link } from "./router";
 import { Avatar, Confirm, MemberTags, ProjectIcon, Switch } from "./ui";
@@ -41,6 +42,7 @@ function Rights({ member, me, onUpdated }: { member: Member; me: Member; onUpdat
   const [status, setStatus] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const phone = usePhone();
 
   const locked = lockedBecause(me, member);
   const inherited = ROLE_PERMISSIONS[role];
@@ -93,6 +95,22 @@ function Rights({ member, me, onUpdated }: { member: Member; me: Member; onUpdat
   // Donner la gestion des droits ou des paramètres mérite une confirmation.
   const sensitive = (["rights.manage", "settings.manage"] as const).some(
     (permission) => active.includes(permission) && !member.permissions.includes(permission),
+  );
+
+  const cancel = (
+    <button type="button" className="btn" disabled={busy || (!dirty && limitValid)} onClick={reset}>
+      Annuler
+    </button>
+  );
+  const saving = (
+    <button
+      type="button"
+      className="btn pri"
+      disabled={busy || !dirty || !limitValid}
+      onClick={() => (sensitive ? setConfirming(true) : save())}
+    >
+      Enregistrer
+    </button>
   );
 
   return (
@@ -151,24 +169,28 @@ function Rights({ member, me, onUpdated }: { member: Member; me: Member; onUpdat
           }}
         />
       </div>
-      {!locked && (
-        <div className="form-foot">
-          <span className={`status ${status?.tone ?? ""}`} role="status">
-            {status?.text}
-          </span>
-          <button type="button" className="btn" disabled={busy || (!dirty && limitValid)} onClick={reset}>
-            Annuler
-          </button>
-          <button
-            type="button"
-            className="btn pri"
-            disabled={busy || !dirty || !limitValid}
-            onClick={() => (sensitive ? setConfirming(true) : save())}
-          >
-            Enregistrer
-          </button>
-        </div>
-      )}
+      {!locked &&
+        (phone ? (
+          <>
+            <p className={`status below ${status?.tone ?? ""}`} role="status">
+              {status?.text}
+            </p>
+            {(dirty || !limitValid) && (
+              <BottomBar>
+                {cancel}
+                {saving}
+              </BottomBar>
+            )}
+          </>
+        ) : (
+          <div className="form-foot">
+            <span className={`status ${status?.tone ?? ""}`} role="status">
+              {status?.text}
+            </span>
+            {cancel}
+            {saving}
+          </div>
+        ))}
       {confirming && (
         <Confirm
           title={`Donner ces droits à ${member.displayName} ?`}
@@ -187,6 +209,7 @@ export function MemberPage({ member, me, projects, onUpdated }: Props) {
   const owned = projects.filter((project) => project.ownerId === member.id && project.deletedAt === null);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const phone = usePhone();
 
   const canSuspend =
     me.permissions.includes("members.suspend") &&
@@ -204,75 +227,91 @@ export function MemberPage({ member, me, projects, onUpdated }: Props) {
     }
   };
 
+  const suspending = member.suspended ? (
+    <button type="button" className={phone ? "prow" : "btn"} onClick={() => setSuspended(false)}>
+      {phone ? <strong className="t">Rétablir l'accès</strong> : "Rétablir l'accès"}
+    </button>
+  ) : (
+    <button type="button" className={phone ? "prow danger" : "btn danger"} onClick={() => setConfirming(true)}>
+      {phone ? <strong className="t">Suspendre l'accès</strong> : "Suspendre l'accès"}
+    </button>
+  );
+
+  const identity = (
+    <>
+      <h1 className={phone ? "trunc" : undefined}>{member.displayName}</h1>
+      <div className="flex wrap">
+        <span className="mono soft">@{member.username}</span>
+        <MemberTags member={member} />
+      </div>
+    </>
+  );
+  const rights = isDetailed(member) && <Rights key={member.id} member={member} me={me} onUpdated={onUpdated} />;
+  const sheet = (
+    <div className="col">
+      <section className="card" aria-labelledby="sheet-title">
+        <h2 id="sheet-title">Fiche</h2>
+        <dl className="kv">
+          <dt>Pseudo Discord</dt>
+          <dd className="mono">@{member.username}</dd>
+          <dt>Rôle</dt>
+          <dd>{ROLE_LABELS[member.role].name}</dd>
+          <dt>Accès</dt>
+          <dd>{member.suspended ? "Suspendu" : "Actif"}</dd>
+          <dt>Dernière connexion</dt>
+          <dd>{formatAgo(member.lastLoginAt)}</dd>
+          <dt>Arrivé le</dt>
+          <dd>{formatDate(member.createdAt)}</dd>
+        </dl>
+      </section>
+      {member.id === me.id && <GithubCard />}
+      <section className="card" aria-labelledby="projects-title">
+        <h2 id="projects-title">Projets</h2>
+        {owned.length > 0 ? (
+          <ul className="rows">
+            {owned.map((project) => (
+              <li key={project.id}>
+                <ProjectIcon id={project.id} name={project.name} icon={project.icon} />
+                <div className="t">
+                  <Link href={`/projets/${project.id}`}>{project.name}</Link>
+                  <small>{addressOf(mainService(project)) ?? KIND_LABELS[mainService(project).kind].name}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="soft">Aucun projet pour le moment.</p>
+        )}
+      </section>
+    </div>
+  );
+
   return (
     <>
-      <header className="head">
-        <Avatar id={member.id} name={member.displayName} size="lg" />
-        <div className="ident">
-          <h1>{member.displayName}</h1>
-          <div className="flex">
-            <span className="mono soft">@{member.username}</span>
-            <MemberTags member={member} />
-          </div>
-        </div>
-        {canSuspend && (
-          <div className="acts">
-            {member.suspended ? (
-              <button type="button" className="btn" onClick={() => setSuspended(false)}>
-                Rétablir l'accès
-              </button>
-            ) : (
-              <button type="button" className="btn danger" onClick={() => setConfirming(true)}>
-                Suspendre l'accès
-              </button>
-            )}
-          </div>
-        )}
-      </header>
+      {phone ? (
+        <TopIdentity>
+          <Avatar id={member.id} name={member.displayName} />
+          <div className="t">{identity}</div>
+        </TopIdentity>
+      ) : (
+        <header className="head">
+          <Avatar id={member.id} name={member.displayName} size="lg" />
+          <div className="ident">{identity}</div>
+          {canSuspend && <div className="acts">{suspending}</div>}
+        </header>
+      )}
       {error && (
         <p className="banner bad" role="alert">
           {error}
         </p>
       )}
-      <div className={isDetailed(member) ? "cols" : "cols one"}>
-        {isDetailed(member) && <Rights key={member.id} member={member} me={me} onUpdated={onUpdated} />}
-        <div className="col">
-          <section className="card" aria-labelledby="sheet-title">
-            <h2 id="sheet-title">Fiche</h2>
-            <dl className="kv">
-              <dt>Pseudo Discord</dt>
-              <dd className="mono">@{member.username}</dd>
-              <dt>Rôle</dt>
-              <dd>{ROLE_LABELS[member.role].name}</dd>
-              <dt>Accès</dt>
-              <dd>{member.suspended ? "Suspendu" : "Actif"}</dd>
-              <dt>Dernière connexion</dt>
-              <dd>{formatAgo(member.lastLoginAt)}</dd>
-              <dt>Arrivé le</dt>
-              <dd>{formatDate(member.createdAt)}</dd>
-            </dl>
-          </section>
-          {member.id === me.id && <GithubCard />}
-          <section className="card" aria-labelledby="projects-title">
-            <h2 id="projects-title">Projets</h2>
-            {owned.length > 0 ? (
-              <ul className="rows">
-                {owned.map((project) => (
-                  <li key={project.id}>
-                    <ProjectIcon id={project.id} name={project.name} icon={project.icon} />
-                    <div className="t">
-                      <Link href={`/projets/${project.id}`}>{project.name}</Link>
-                      <small>{addressOf(mainService(project)) ?? KIND_LABELS[mainService(project).kind].name}</small>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="soft">Aucun projet pour le moment.</p>
-            )}
-          </section>
-        </div>
+      <div className={rights ? "cols" : "cols one"}>
+        {/* Côte à côte sur ordinateur. Sur téléphone, on lit la fiche avant de régler les droits. */}
+        {phone && sheet}
+        {rights}
+        {!phone && sheet}
       </div>
+      {canSuspend && phone && <div className="plist">{suspending}</div>}
       {confirming && (
         <Confirm
           title={`Suspendre ${member.displayName} ?`}

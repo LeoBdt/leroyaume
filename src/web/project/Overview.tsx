@@ -2,6 +2,7 @@ import { updateProject } from "../api";
 import { deploymentOf } from "../deployment";
 import { addressOf, DOMAIN, formatDate, KIND_LABELS } from "../labels";
 import { ProviderTag, StatusPill } from "../ProjectCard";
+import { usePhone } from "../phone";
 import { Link } from "../router";
 import { runsLine } from "../services/draft";
 import { AgentCard, Avatar, CardHead, Code, Empty, Icon, Tag } from "../ui";
@@ -217,6 +218,7 @@ function ServiceList({ details: { project } }: Context) {
 export function Overview(context: Context) {
   const { project } = context.details;
   const { service } = context;
+  const phone = usePhone();
   const several = project.services.length > 1;
   const kinds = new Set(project.services.map(({ kind }) => kind));
   const health = HEALTH[service.kind === "site" && !service.subdomain ? "bot" : service.kind];
@@ -229,6 +231,7 @@ export function Overview(context: Context) {
             <DeployButton all={several} />
           </Empty>
         </section>
+        {phone && <Sheet {...context} />}
         {several && <ServiceList {...context} />}
         {kinds.has("site") && <Branches {...context} />}
         {(["api", "bot"] as const)
@@ -261,7 +264,7 @@ export function Overview(context: Context) {
         </section>
       </div>
       <div className="col">
-        <Sheet {...context} />
+        {!phone && <Sheet {...context} />}
         {kinds.has("api") && (
           <section className="card" aria-labelledby="used-title">
             <CardHead id="used-title" title="Utilisée par">

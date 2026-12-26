@@ -2,15 +2,20 @@ import { useState } from "react";
 import { DESCRIPTION_MAX, KINDS, MAX_SERVICES, NAME_MAX } from "../../core/project-rules";
 import type { Project, Repository } from "../api";
 import { HOSTS, type HostId, suggestHost } from "../deployment";
-import { IconPicker } from "../IconPicker";
+import { ICON_SCREEN, IconPicker, IconPreview } from "../IconPicker";
 import { DOMAIN, KIND_LABELS } from "../labels";
+import { BottomBar, usePhone, useTop } from "../phone";
 import { InstallHelp, ScopeWarning, type useGithub } from "../Repository";
+import { useScreen } from "../router";
 import { normalize } from "../search";
 import { newService, type ServiceDraft, typeLine } from "../services/draft";
 import { ServiceRow } from "../services/ServiceRow";
 import { SUBDOMAIN_MAX, suggestSubdomain } from "../subdomain";
 import { CardHead, Empty, Field, Icon, Loading, Pill, Search, Switch, Tag } from "../ui";
 import { chooseKind, type Draft, keptServices, type Problems } from "./draft";
+
+/** L'écran d'un service, ouvert par-dessus son étape sur téléphone. */
+export const SERVICE_SCREEN = "service";
 
 export interface StepProps {
   draft: Draft;
@@ -199,7 +204,7 @@ export function KindStep({ draft, onChange }: StepProps) {
           </button>
         ))}
       </div>
-      <div className="pair">
+      <div className="pair toggles">
         <Switch
           label="Adresse publique"
           hint={`Un sous-domaine en .${DOMAIN}, pour être ouvert ou appelé depuis Internet.`}
@@ -240,8 +245,13 @@ export function KindStep({ draft, onChange }: StepProps) {
 
 export function ServicesStep({ draft, problems, onChange }: StepProps) {
   const { detection, repository, services, skipped } = draft;
+  const phone = usePhone();
   // Un service ajouté à la main n'a pas encore de nom : il s'ouvre tout seul.
-  const [open, setOpen] = useState<string | null>((services.find(({ name }) => !name) ?? services[0]).key);
+  const local = useState<string | null>((services.find(({ name }) => !name) ?? services[0]).key);
+  const [screen, show, back] = useScreen(SERVICE_SCREEN);
+  // Sur téléphone, le service ouvert est un écran : le bouton retour revient à la liste.
+  const [wanted, setOpen] = phone ? [screen, (key: string | null) => (key ? show(key) : back())] : local;
+  const open = services.some(({ key }) => key === wanted) ? wanted : null;
   const [choosing, setChoosing] = useState(false);
   const kept = keptServices(draft);
   const alwaysOn = kept.some((service) => service.alwaysOn);
@@ -264,6 +274,39 @@ export function ServicesStep({ draft, problems, onChange }: StepProps) {
     onChange({ services: withNewService(draft, service) });
     setOpen(service.key);
   };
+  const rows = services.map((service) => {
+    const known = problems.services[service.key];
+    return (
+      known && (
+        <ServiceRow
+          key={service.key}
+          draft={service}
+          problems={known}
+          open={open === service.key}
+          hidden={open !== null}
+          onToggle={() => setOpen(open === service.key ? null : service.key)}
+          onChange={(next) => change(service, next)}
+          check={{
+            on: !skipped.includes(service.key),
+            onChange: (on) =>
+              onChange({
+                skipped: on ? skipped.filter((key) => key !== service.key) : [...skipped, service.key],
+              }),
+          }}
+        >
+          {phone && (
+            <BottomBar>
+              <button type="button" className="btn pri" onClick={back}>
+                Valider
+              </button>
+            </BottomBar>
+          )}
+        </ServiceRow>
+      )
+    );
+  });
+  // L'écran d'un service ne montre que lui.
+  if (phone && open) return <ul className="services">{rows}</ul>;
   return (
     <>
       <CardHead id="step-title" title="Que veux-tu mettre en ligne ?">
@@ -273,36 +316,22 @@ export function ServicesStep({ draft, problems, onChange }: StepProps) {
           </span>
         )}
       </CardHead>
-      <ul className="services boxed">
-        {services.map((service) => {
-          const known = problems.services[service.key];
-          return (
-            known && (
-              <ServiceRow
-                key={service.key}
-                draft={service}
-                problems={known}
-                open={open === service.key}
-                onToggle={() => setOpen(open === service.key ? null : service.key)}
-                onChange={(next) => change(service, next)}
-                check={{
-                  on: !skipped.includes(service.key),
-                  onChange: (on) =>
-                    onChange({
-                      skipped: on ? skipped.filter((key) => key !== service.key) : [...skipped, service.key],
-                    }),
-                }}
-              />
-            )
-          );
-        })}
-      </ul>
-      <div className="below">
-        <button type="button" className="btn sm ghost" disabled={services.length >= MAX_SERVICES} onClick={add}>
-          <Icon name="plus" />
-          Ajouter un service
-        </button>
-      </div>
+      <ul className={phone ? "services plist" : "services boxed"}>{rows}</ul>
+      {phone ? (
+        <div className="plist">
+          <button type="button" className="prow" disabled={services.length >= MAX_SERVICES} onClick={add}>
+            <Icon name="plus" />
+            <strong className="t">Ajouter un service</strong>
+          </button>
+        </div>
+      ) : (
+        <div className="below">
+          <button type="button" className="btn sm ghost" disabled={services.length >= MAX_SERVICES} onClick={add}>
+            <Icon name="plus" />
+            Ajouter un service
+          </button>
+        </div>
+      )}
       <div className="section-head">
         <CardHead id="host-title" title="Hébergeur">
           <div className="flex wrap">
@@ -328,6 +357,30 @@ export function NameStep({ draft, problems, onChange }: StepProps) {
   const [service] = draft.services;
   const single = draft.services.length === 1;
   const change = (next: Partial<ServiceDraft>) => onChange({ services: withService(draft, service.key, next) });
+  const phone = usePhone();
+  const [choosing, choose, back] = useScreen(ICON_SCREEN);
+  useTop(phone && choosing ? { title: "Icône", back: true } : null);
+  const picker = (
+    <IconPicker
+      project={{ id: "", name: draft.name }}
+      repository={draft.repository?.id ?? null}
+      found={draft.icons}
+      value={draft.icon}
+      onChange={(icon) => onChange({ icon })}
+    />
+  );
+  if (phone && choosing) {
+    return (
+      <>
+        {picker}
+        <BottomBar>
+          <button type="button" className="btn pri" onClick={back}>
+            Valider
+          </button>
+        </BottomBar>
+      </>
+    );
+  }
   return (
     <>
       <CardHead id="step-title" title={single && service.reachable ? "Nom et adresse" : "Nom du projet"} />
@@ -357,16 +410,20 @@ export function NameStep({ draft, problems, onChange }: StepProps) {
             />
           )}
         </Field>
-        <div>
-          <p className="legend">Icône</p>
-          <IconPicker
-            project={{ id: "", name: draft.name }}
-            repository={draft.repository?.id ?? null}
-            found={draft.icons}
-            value={draft.icon}
-            onChange={(icon) => onChange({ icon })}
-          />
-        </div>
+        {phone ? (
+          <div className="plist">
+            <button type="button" className="prow" onClick={() => choose("1")}>
+              <IconPreview choice={draft.icon} name={draft.name} />
+              <strong className="t">Icône</strong>
+              <Icon name="chevron" />
+            </button>
+          </div>
+        ) : (
+          <div>
+            <p className="legend">Icône</p>
+            {picker}
+          </div>
+        )}
         {!single ? null : service.reachable ? (
           <>
             <Field
@@ -407,12 +464,14 @@ export function NameStep({ draft, problems, onChange }: StepProps) {
             </button>
           </div>
         )}
-        <Switch
-          label="Projet privé"
-          hint="Seuls ton équipe et les administrateurs du site le voient."
-          checked={draft.private}
-          onChange={(next) => onChange({ private: next })}
-        />
+        <div className="toggles">
+          <Switch
+            label="Projet privé"
+            hint="Seuls ton équipe et les administrateurs du site le voient."
+            checked={draft.private}
+            onChange={(next) => onChange({ private: next })}
+          />
+        </div>
       </div>
     </>
   );
@@ -426,7 +485,7 @@ export function RecapStep({ draft, owner }: StepProps & { owner: string }) {
   return (
     <>
       <CardHead id="step-title" title="Tout est prêt" />
-      <dl className="kv para">
+      <dl className="kv para sheet">
         <dt>Nom</dt>
         <dd>
           <strong>{draft.name.trim()}</strong>

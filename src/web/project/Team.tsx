@@ -3,7 +3,7 @@ import { TEAM_ROLES, type TeamRole } from "../../core/project-rules";
 import { removeFromTeam, setTeamRole, type TeamMember } from "../api";
 import { describeActivity, formatAgo, PROJECT_ROLE_LABELS } from "../labels";
 import { Link, navigate } from "../router";
-import { Avatar, Confirm, Field, Tag } from "../ui";
+import { Avatar, Choice, Confirm, Field, Tag } from "../ui";
 import type { Context } from "./context";
 
 function RoleSelect(props: {
@@ -14,8 +14,7 @@ function RoleSelect(props: {
   onChange: (role: TeamRole) => void;
 }) {
   return (
-    <select
-      className="inp"
+    <Choice
       id={props.id}
       aria-label={props.label}
       value={props.value}
@@ -27,7 +26,7 @@ function RoleSelect(props: {
           {PROJECT_ROLE_LABELS[role].name}
         </option>
       ))}
-    </select>
+    </Choice>
   );
 }
 
@@ -113,19 +112,13 @@ export function Team({ details, me, members, busy, act }: Context) {
             >
               <Field label="Ajouter un membre">
                 {(field) => (
-                  <select
-                    {...field}
-                    className="inp"
-                    value={picked}
-                    disabled={busy}
-                    onChange={(event) => setChosen(event.target.value)}
-                  >
+                  <Choice {...field} value={picked} disabled={busy} onChange={(event) => setChosen(event.target.value)}>
                     {candidates.map((member) => (
                       <option key={member.id} value={member.id}>
                         {member.displayName} (@{member.username})
                       </option>
                     ))}
-                  </select>
+                  </Choice>
                 )}
               </Field>
               <Field label="Rôle">

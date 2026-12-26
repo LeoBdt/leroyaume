@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createProject, inspectRepository, type Member, type Project, type Repository, setIcon } from "./api";
+import { ICON_SCREEN } from "./IconPicker";
 import { toPng } from "./icon";
 import { DOMAIN } from "./labels";
 import {
@@ -12,9 +13,10 @@ import {
   toInput,
   withDetection,
 } from "./new-project/draft";
-import { KindStep, NameStep, RecapStep, RepositoryStep, ServicesStep } from "./new-project/Steps";
+import { KindStep, NameStep, RecapStep, RepositoryStep, SERVICE_SCREEN, ServicesStep } from "./new-project/Steps";
+import { BottomBar, TopActions, usePhone, useTop } from "./phone";
 import { useGithub } from "./Repository";
-import { Link, navigate } from "./router";
+import { Link, navigate, useScreen } from "./router";
 import { typeLine } from "./services/draft";
 import { AgentCard, CardHead, Icon, PageHead } from "./ui";
 
@@ -114,12 +116,18 @@ export function NewProject({
   onChanged: () => Promise<void>;
 }) {
   const source = useGithub();
-  const [step, setStep] = useState(0);
+  const phone = usePhone();
+  // Chaque étape est dans l'historique : le bouton retour du navigateur revient à la précédente.
+  const [reached, advance] = useScreen("etape");
+  const [service] = useScreen(SERVICE_SCREEN);
+  const [icon] = useScreen(ICON_SCREEN);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
+  // Une page rechargée a perdu sa saisie : elle reprend au début.
+  const step = draft.repository ? Math.min(Number(reached ?? 0), LAST) : 0;
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const body = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const latest = useRef<number | null>(null);
 
   const several = draft.services.length > 1;
@@ -134,15 +142,20 @@ export function NewProject({
     (step === 2 && (Boolean(problems.name || problems.description) || !servicesReady(draft, problems)));
 
   const go = (next: number) => {
-    setStep(next);
     setError(null);
+    if (next > step) advance(String(next));
+    else if (next < step) history.go(next - step);
   };
+  const steps = several ? STEPS_FOR_SEVERAL : STEPS;
+  // Sur téléphone, un service ou l'icône à régler prend tout l'écran, avec son propre titre.
+  const aside = phone && step > 0 && Boolean(service || icon);
+  useTop(phone && !aside ? { title: steps[step] ?? "", back: step > 0 ? true : "/projets" } : null);
   // Le clavier et le lecteur d'écran suivent le changement d'étape.
   const first = useRef(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: l'effet suit l'étape affichée.
   useEffect(() => {
     if (!first.current) {
-      body.current?.focus({ preventScroll: true });
+      content.current?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
     first.current = false;
@@ -191,29 +204,78 @@ export function NewProject({
   };
 
   const props = { draft, problems, reading, onChange: (next: Partial<Draft>) => setDraft({ ...draft, ...next }) };
+  const banner = full && (
+    <p className="banner">
+      Tu as atteint ta limite de projets. Efface un projet de la corbeille, ou demande une place de plus à un Fullonce.
+    </p>
+  );
+  const body = (
+    <div className="step-body" ref={content} tabIndex={-1}>
+      {step === 0 && <RepositoryStep {...props} projects={projects} source={source} onPick={pick} />}
+      {step === 1 && (several ? <ServicesStep {...props} /> : <KindStep {...props} />)}
+      {step === 2 && <NameStep {...props} />}
+      {step === LAST && <RecapStep {...props} owner={me.displayName} />}
+    </div>
+  );
+  const failure = error && (
+    <p className="status bad below" role="alert">
+      {error}
+    </p>
+  );
+  const next =
+    step < LAST ? (
+      <button type="button" className="btn pri" disabled={blocked} onClick={() => go(step + 1)}>
+        Continuer
+        {!phone && <Icon name="chevron" />}
+      </button>
+    ) : (
+      <button type="button" className="btn gold" disabled={blocked} onClick={create}>
+        <Icon name="plus" />
+        Créer le projet
+      </button>
+    );
+
+  if (phone) {
+    return (
+      <>
+        {!aside && (
+          <>
+            <TopActions>
+              <span className="soft nowrap">
+                {step + 1} sur {steps.length}
+              </span>
+            </TopActions>
+            <ol className="progress" aria-label="Étapes">
+              {steps.map((name, index) => (
+                <li
+                  key={name}
+                  className={index < step ? "done" : undefined}
+                  aria-current={index === step ? "step" : undefined}
+                >
+                  <span className="sr">{name}</span>
+                </li>
+              ))}
+            </ol>
+            {banner}
+          </>
+        )}
+        <section className="wizard" aria-label={steps[step]}>
+          {body}
+          {failure}
+        </section>
+        {!aside && <BottomBar>{next}</BottomBar>}
+      </>
+    );
+  }
   return (
     <>
       <PageHead title="Nouveau projet" sub="Quatre étapes, moins d'une minute. Rien n'est créé avant la dernière." />
-      {full && (
-        <p className="banner">
-          Tu as atteint ta limite de projets. Efface un projet de la corbeille, ou demande une place de plus à un
-          Fullonce.
-        </p>
-      )}
-      <Stepper steps={several ? STEPS_FOR_SEVERAL : STEPS} step={step} onGo={go} />
+      {banner}
+      <Stepper steps={steps} step={step} onGo={go} />
       <div className="cols">
         <section className="card wizard" aria-labelledby="step-title">
-          <div className="step-body" ref={body} tabIndex={-1}>
-            {step === 0 && <RepositoryStep {...props} projects={projects} source={source} onPick={pick} />}
-            {step === 1 && (several ? <ServicesStep {...props} /> : <KindStep {...props} />)}
-            {step === 2 && <NameStep {...props} />}
-            {step === LAST && <RecapStep {...props} owner={me.displayName} />}
-          </div>
-          {error && (
-            <p className="status bad below" role="alert">
-              {error}
-            </p>
-          )}
+          {body}
+          {failure}
           <div className="between wizard-foot">
             <Link className="btn ghost" href="/projets">
               Annuler
@@ -225,17 +287,7 @@ export function NewProject({
                   Retour
                 </button>
               )}
-              {step < LAST ? (
-                <button type="button" className="btn pri" disabled={blocked} onClick={() => go(step + 1)}>
-                  Continuer
-                  <Icon name="chevron" />
-                </button>
-              ) : (
-                <button type="button" className="btn gold" disabled={blocked} onClick={create}>
-                  <Icon name="plus" />
-                  Créer le projet
-                </button>
-              )}
+              {next}
             </div>
           </div>
         </section>

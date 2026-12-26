@@ -1,17 +1,20 @@
 import { type MouseEvent, useState } from "react";
 import { ROLES, type Role } from "../core/permissions";
-import type { MemberSummary } from "./api";
+import type { MemberSummary, Project } from "./api";
 import { formatAgo, formatDate, ROLE_LABELS } from "./labels";
+import { TopActions, usePhone } from "./phone";
 import { Link, navigate } from "./router";
 import { normalize } from "./search";
-import { Avatar, MemberTags, PageHead } from "./ui";
+import { Avatar, Chips, Icon, MemberTags, PageHead, Pill, Search } from "./ui";
 
 /** Raccourci à la souris : toute la ligne ouvre la fiche. Au clavier, c'est le lien du nom qui sert. */
 const openRow = (event: MouseEvent, id: string) => {
   if (!(event.target as Element).closest("a")) navigate(`/membres/${id}`);
 };
 
-export function Members({ members, meId }: { members: MemberSummary[]; meId: string }) {
+export function Members({ members, projects, meId }: { members: MemberSummary[]; projects: Project[]; meId: string }) {
+  const phone = usePhone();
+  const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   const [role, setRole] = useState<Role | "tous">("tous");
   const wanted = normalize(query.replace(/^@/, ""));
@@ -21,6 +24,69 @@ export function Members({ members, meId }: { members: MemberSummary[]; meId: str
       normalize(`${member.displayName} ${member.username}`).includes(wanted),
   );
   const plural = members.length > 1 ? "s" : "";
+  const none = (
+    <div className="empty">
+      <strong>Aucun membre ne correspond</strong>Essaie un autre nom ou un autre rôle.
+    </div>
+  );
+
+  if (phone) {
+    const owned = (id: string) => {
+      const count = projects.filter((project) => project.ownerId === id && project.deletedAt === null).length;
+      return `${count} projet${count > 1 ? "s" : ""}`;
+    };
+    return (
+      <>
+        <TopActions>
+          <button
+            type="button"
+            className="btn ghost icon"
+            aria-label="Chercher un membre"
+            aria-expanded={searching}
+            onClick={() => {
+              setSearching(!searching);
+              setQuery("");
+            }}
+          >
+            <Icon name="search" />
+          </button>
+        </TopActions>
+        {searching && (
+          <Search label="Chercher un membre" placeholder="Nom ou pseudo…" value={query} autoFocus onChange={setQuery} />
+        )}
+        <Chips
+          label="Filtrer par rôle"
+          value={role}
+          options={[["tous", "Tous"], ...ROLES.map((name) => [name, ROLE_LABELS[name].name] as const)]}
+          onChange={setRole}
+        />
+        {shown.length === 0 ? (
+          <div className="card">{none}</div>
+        ) : (
+          <ul className="plist" aria-label="Liste des membres">
+            {shown.map((member) => (
+              <li key={member.id}>
+                <Link className="prow" href={`/membres/${member.id}`}>
+                  <Avatar id={member.id} name={member.displayName} />
+                  <span className="t">
+                    <strong>
+                      {member.displayName}
+                      {member.id === meId && <span className="soft"> (toi)</span>}
+                    </strong>
+                    <small className="trunc">
+                      {member.founder ? "Fondateur" : ROLE_LABELS[member.role].name}, {owned(member.id)}
+                    </small>
+                  </span>
+                  {member.suspended && <Pill tone="bad">Suspendu</Pill>}
+                  <Icon name="chevron" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </>
+    );
+  }
 
   return (
     <>
@@ -88,11 +154,7 @@ export function Members({ members, meId }: { members: MemberSummary[]; meId: str
             </tbody>
           </table>
         </div>
-        {shown.length === 0 && (
-          <div className="empty">
-            <strong>Aucun membre ne correspond</strong>Essaie un autre nom ou un autre rôle.
-          </div>
-        )}
+        {shown.length === 0 && none}
       </section>
     </>
   );

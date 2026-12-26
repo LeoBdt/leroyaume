@@ -2,8 +2,9 @@ import { useState } from "react";
 import { MAX_SERVICES } from "../../core/project-rules";
 import { addService, removeService, type Service, updateService } from "../api";
 import { addressOf } from "../labels";
-import { StatusPill } from "../ProjectCard";
-import { navigate } from "../router";
+import { StatusDot, StatusPill } from "../ProjectCard";
+import { BottomBar, usePhone } from "../phone";
+import { navigate, useScreen } from "../router";
 import {
   hasProblem,
   newService,
@@ -18,11 +19,17 @@ import { suggestSubdomain } from "../subdomain";
 import { CardHead, Confirm, Icon, Pill } from "../ui";
 import type { Context } from "./context";
 
-type RowProps = Context & { open: boolean; onToggle: () => void; problemsOf: (draft: ServiceDraft) => ServiceProblems };
+type RowProps = Context & {
+  open: boolean;
+  hidden: boolean;
+  onToggle: () => void;
+  problemsOf: (draft: ServiceDraft) => ServiceProblems;
+};
 
 function Existing({ service, ...context }: RowProps & { service: Service }) {
-  const { details, busy, act, open, onToggle, problemsOf, onService } = context;
+  const { details, busy, act, open, hidden, onToggle, problemsOf, onService } = context;
   const { project } = details;
+  const phone = usePhone();
   const initial = ofService(service, suggestSubdomain(`${project.name}-${service.name}`));
   const [draft, setDraft] = useState(initial);
   const [asking, setAsking] = useState<"release" | "remove" | null>(null);
@@ -38,62 +45,86 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
     setAsking(null);
     act(() => updateService(project.id, service.id, changed), `${after.name} : réglages enregistrés`);
   };
-  const remove = () => {
+  const remove = async () => {
     setAsking(null);
-    act(() => removeService(project.id, service.id, service.name), `${service.name} n'est plus dans le projet`);
+    const removed = await act(
+      () => removeService(project.id, service.id, service.name),
+      `${service.name} n'est plus dans le projet`,
+    );
+    // Sur téléphone, l'écran du service retiré rend la place à la liste.
+    if (removed && phone) onToggle();
   };
+  const saving = (
+    <button
+      type="button"
+      className="btn pri"
+      disabled={busy || !edit || !dirty || hasProblem(problems)}
+      onClick={() => (address && after.subdomain === null ? setAsking("release") : save())}
+    >
+      Enregistrer
+    </button>
+  );
+  const logs = () => {
+    onService(service.id);
+    navigate(`/projets/${project.id}/journaux`);
+  };
+  const removable = !(busy || !manage || project.services.length === 1);
   return (
     <>
       <ServiceRow
         draft={draft}
         problems={problems}
         open={open}
+        hidden={hidden}
         onToggle={onToggle}
         onChange={(change) => setDraft({ ...draft, ...change })}
         can={{ edit: edit && !busy, manage: manage && !busy }}
         tags={
           <>
-            <StatusPill project={project} />
+            {!phone && <StatusPill project={project} />}
             {dirty && !open && <Pill tone="info">Non enregistré</Pill>}
+            {phone && <StatusDot project={project} />}
           </>
         }
       >
-        <div className="between wrap">
-          <button
-            type="button"
-            className="btn pri"
-            disabled={busy || !edit || !dirty || hasProblem(problems)}
-            onClick={() => (address && after.subdomain === null ? setAsking("release") : save())}
-          >
-            Enregistrer
-          </button>
-          <div className="flex wrap">
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                onService(service.id);
-                navigate(`/projets/${project.id}/journaux`);
-              }}
-            >
-              <Icon name="term" />
-              Journaux
-            </button>
-            <button type="button" className="btn" disabled>
-              <Icon name="pause" />
-              Arrêter
-            </button>
-            <button
-              type="button"
-              className="btn danger"
-              disabled={busy || !manage || project.services.length === 1}
-              onClick={() => setAsking("remove")}
-            >
-              <Icon name="trash" />
-              Retirer du projet
-            </button>
+        {phone ? (
+          <>
+            <div className="plist">
+              <button type="button" className="prow" onClick={logs}>
+                <Icon name="term" />
+                <strong className="t">Journaux</strong>
+                <Icon name="chevron" />
+              </button>
+              <button type="button" className="prow" disabled>
+                <Icon name="pause" />
+                <strong className="t">Arrêter</strong>
+              </button>
+              <button type="button" className="prow danger" disabled={!removable} onClick={() => setAsking("remove")}>
+                <Icon name="trash" />
+                <strong className="t">Retirer du projet</strong>
+              </button>
+            </div>
+            <BottomBar>{saving}</BottomBar>
+          </>
+        ) : (
+          <div className="between wrap">
+            {saving}
+            <div className="flex wrap">
+              <button type="button" className="btn" onClick={logs}>
+                <Icon name="term" />
+                Journaux
+              </button>
+              <button type="button" className="btn" disabled>
+                <Icon name="pause" />
+                Arrêter
+              </button>
+              <button type="button" className="btn danger" disabled={!removable} onClick={() => setAsking("remove")}>
+                <Icon name="trash" />
+                Retirer du projet
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </ServiceRow>
       {asking === "release" && (
         <Confirm
@@ -127,6 +158,7 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
 function Added({ onDone, ...context }: RowProps & { onDone: () => void }) {
   const { details, busy, act, problemsOf } = context;
   const { project } = details;
+  const phone = usePhone();
   const [draft, setDraft] = useState(() => newService("", "site"));
   const problems = problemsOf(draft);
   const change = (next: Partial<ServiceDraft>) => {
@@ -138,6 +170,11 @@ function Added({ onDone, ...context }: RowProps & { onDone: () => void }) {
   const add = async () => {
     if (await act(() => addService(project.id, toServiceInput(draft)), `${draft.name.trim()} ajouté`)) onDone();
   };
+  const adding = (
+    <button type="button" className="btn pri" disabled={busy || hasProblem(problems)} onClick={add}>
+      Ajouter
+    </button>
+  );
   return (
     <ServiceRow
       draft={draft}
@@ -146,14 +183,16 @@ function Added({ onDone, ...context }: RowProps & { onDone: () => void }) {
       onToggle={onDone}
       onChange={change}
     >
-      <div className="flex">
-        <button type="button" className="btn pri" disabled={busy || hasProblem(problems)} onClick={add}>
-          Ajouter
-        </button>
-        <button type="button" className="btn ghost" onClick={onDone}>
-          Annuler
-        </button>
-      </div>
+      {phone ? (
+        <BottomBar>{adding}</BottomBar>
+      ) : (
+        <div className="flex">
+          {adding}
+          <button type="button" className="btn ghost" onClick={onDone}>
+            Annuler
+          </button>
+        </div>
+      )}
     </ServiceRow>
   );
 }
@@ -165,34 +204,57 @@ const NEW = "nouveau";
 export function Services(context: Context) {
   const { details, projects, busy } = context;
   const { project } = details;
+  const phone = usePhone();
   // Avec un seul service, on arrive ici pour en ajouter un.
-  const [open, setOpen] = useState<string | null>(project.services.length === 1 ? NEW : null);
+  const local = useState<string | null>(project.services.length === 1 ? NEW : null);
+  const [screen, show, back] = useScreen("service");
+  // Sur téléphone, le service ouvert est un écran : le bouton retour revient à la liste.
+  const [open, setOpen] = phone ? [screen, (key: string | null) => (key ? show(key) : back())] : local;
   const siblings = project.services.map((service) => ofService(service, ""));
+  const adding = open === NEW && project.access.manage;
+  const shown = adding || project.services.some(({ id }) => id === open) ? open : null;
   const row = (key: string) => ({
     ...context,
-    open: open === key,
+    open: shown === key,
+    hidden: shown !== null,
     onToggle: () => setOpen(open === key ? null : key),
     problemsOf: (draft: ServiceDraft) => serviceProblems(draft, siblings, projects),
   });
+  const full = busy || !project.access.manage || open === NEW || project.services.length >= MAX_SERVICES;
+  const rows = (
+    <>
+      {project.services.map((service) => (
+        <Existing key={JSON.stringify(service)} {...row(service.id)} service={service} />
+      ))}
+      {adding && <Added {...row(NEW)} onDone={() => setOpen(null)} />}
+    </>
+  );
+  if (phone) {
+    return (
+      <>
+        <ul className={shown ? "services" : "services plist"} aria-label="Services">
+          {rows}
+        </ul>
+        {!shown && (
+          <div className="plist">
+            <button type="button" className="prow" disabled={full} onClick={() => setOpen(NEW)}>
+              <Icon name="plus" />
+              <strong className="t">Ajouter un service</strong>
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
   return (
     <section className="card flush" aria-labelledby="services-title">
       <CardHead id="services-title" title="Services">
-        <button
-          type="button"
-          className="btn sm"
-          disabled={busy || !project.access.manage || open === NEW || project.services.length >= MAX_SERVICES}
-          onClick={() => setOpen(NEW)}
-        >
+        <button type="button" className="btn sm" disabled={full} onClick={() => setOpen(NEW)}>
           <Icon name="plus" />
           Ajouter un service
         </button>
       </CardHead>
-      <ul className="services">
-        {project.services.map((service) => (
-          <Existing key={JSON.stringify(service)} {...row(service.id)} service={service} />
-        ))}
-        {open === NEW && project.access.manage && <Added {...row(NEW)} onDone={() => setOpen(null)} />}
-      </ul>
+      <ul className="services">{rows}</ul>
     </section>
   );
 }

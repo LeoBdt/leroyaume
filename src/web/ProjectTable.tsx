@@ -1,8 +1,8 @@
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type { Project } from "./api";
 import { deploymentOf } from "./deployment";
-import { addressOf, mainService } from "./labels";
-import { KindTags, PrivateMark, ProviderTag, StatusPill } from "./ProjectCard";
+import { addressOf, KIND_LABELS, mainService } from "./labels";
+import { KindTags, PrivateMark, ProviderTag, StatusDot, StatusPill } from "./ProjectCard";
 import { ProjectMenu } from "./ProjectMenu";
 import { Link, navigate } from "./router";
 import { TrashActions, TrashDelay } from "./Trash";
@@ -92,5 +92,41 @@ export function ProjectTable({ projects, onChanged }: { projects: Project[]; onC
         </table>
       </div>
     </section>
+  );
+}
+
+/** La même liste sur téléphone : le projet, son adresse et son état. Le reste est sur sa page. */
+export function ProjectList({ projects, onChanged }: { projects: Project[]; onChanged: () => Promise<void> }) {
+  return (
+    <ul className="plist" aria-label="Liste des projets">
+      {projects.map((project) => {
+        const main = mainService(project);
+        const named = (line: ReactNode) => (
+          <>
+            <ProjectIcon id={project.id} name={project.name} icon={project.icon} />
+            <span className="t">
+              <span className="name">
+                <strong className="trunc">{project.name}</strong>
+                {project.private && <PrivateMark />}
+              </span>
+              <small className="trunc">{line}</small>
+            </span>
+          </>
+        );
+        return project.deletedAt === null ? (
+          <li key={project.id}>
+            <Link className="prow" href={`/projets/${project.id}`}>
+              {named(addressOf(main) ?? `${KIND_LABELS[main.kind].name}, sans adresse`)}
+              <StatusDot project={project} />
+            </Link>
+          </li>
+        ) : (
+          <li key={project.id} className="prow wrap">
+            {named(<TrashDelay project={project} />)}
+            <TrashActions project={project} onChanged={onChanged} />
+          </li>
+        );
+      })}
+    </ul>
   );
 }

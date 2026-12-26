@@ -1,0 +1,22 @@
+{
+  "name": "Le Royaume",
+  "short_name": "Préprod",
+  "lang": "fr",
+  "start_url": "/projets",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f0efea",
+  "theme_color": "#f0efea",
+  "icons": [
+    {
+      "src": "/icon-preprod.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-preprod.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
