@@ -127,6 +127,13 @@ export function describeActivity(
     const verb = entry.action === "host.connect" ? "relié" : "délié";
     return { what: detail.shared ? `Compte ${name} du Royaume ${verb}` : `Compte ${name} ${verb}`, reason };
   }
+  if (entry.action === "host.lost") {
+    const name = HOSTS.find(({ id }) => id === detail.host)?.name ?? "hébergeur";
+    return {
+      what: detail.shared ? `Accès au compte ${name} du Royaume perdu` : `Accès au compte ${name} perdu`,
+      reason,
+    };
+  }
   if (entry.action === "github.disconnect") return { what: "GitHub retiré", reason };
   const parts: string[] = [];
   if (typeof detail.role === "string") {

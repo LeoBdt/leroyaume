@@ -57,6 +57,9 @@ const STATUS: Record<RefusalCode, number> = {
   github_unavailable: 502,
   github_reconnect: 409,
   host_unavailable: 409,
+  host_missing: 409,
+  host_relink: 409,
+  host_down: 502,
   conflict: 409,
   too_many: 429,
 };

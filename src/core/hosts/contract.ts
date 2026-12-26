@@ -20,10 +20,23 @@ export interface OpenedAccount {
   token: string;
 }
 
+/** Un accès court, et l'accès durable qui remplace celui qu'on vient d'utiliser. */
+export interface RenewedAccess {
+  access: string;
+  /** Durée de l'accès court, en secondes. */
+  lifetime: number;
+  token: string;
+}
+
+/** L'hébergeur ne veut plus de cet accès : la personne doit relier son compte de nouveau. */
+export class AccessLost extends Error {}
+
 export interface HostModule {
   name: string;
   /** Page de l'hébergeur où la personne se connecte et choisit ce qu'elle autorise. */
   authorizeUrl(app: HostApp, departure: Departure): Promise<string>;
   /** Échange le code reçu au retour contre un accès au compte. */
   openAccount(app: HostApp, departure: Omit<Departure, "state">, code: string): Promise<OpenedAccount>;
+  /** Échange l'accès durable contre un accès court. Lève `AccessLost` si l'hébergeur le refuse pour de bon. */
+  renew(app: HostApp, token: string): Promise<RenewedAccess>;
 }

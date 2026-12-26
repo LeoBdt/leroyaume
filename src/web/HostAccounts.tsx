@@ -77,6 +77,15 @@ function Unlink(props: { host: Host; shared: boolean; onConfirm: () => void; onC
   );
 }
 
+type Account = NonNullable<Host["mine"]>;
+
+/** Un compte dont l'hébergeur a coupé l'accès se relie de nouveau, à la place de l'ancien. */
+const isLinked = (account: Account | null | undefined) => Boolean(account && !account.lost);
+const describe = (account: Account) =>
+  account.lost
+    ? `${account.label} : accès perdu, à relier de nouveau`
+    : `${account.label}, relié ${formatAgo(account.linkedAt)}`;
+
 /** Relier ou délier. Un hébergeur que le site ne sait pas encore piloter reste grisé. */
 function Action(props: {
   host: Host | undefined;
@@ -122,11 +131,9 @@ export function HostAccountsCard() {
             <li key={host.id}>
               <div className="t">
                 <strong className={`host ${host.id}`}>{host.name}</strong>
-                <small>
-                  {host.mine ? `${host.mine.label}, relié ${formatAgo(host.mine.linkedAt)}` : "Aucun compte"}
-                </small>
+                <small>{host.mine ? describe(host.mine) : "Aucun compte"}</small>
               </div>
-              <Action host={host} linked={host.mine !== null} busy={busy} onLink={connect} onUnlink={setLeaving} />
+              <Action host={host} linked={isLinked(host.mine)} busy={busy} onLink={connect} onUnlink={setLeaving} />
             </li>
           ))}
         </ul>
@@ -153,7 +160,7 @@ export function Integrations() {
       action: (
         <Action
           host={host}
-          linked={account !== null}
+          linked={isLinked(account)}
           busy={busy}
           strong={!phone}
           onLink={setJoining}
@@ -175,7 +182,7 @@ export function Integrations() {
               <li key={id}>
                 <div className="t">
                   <strong className={`host ${id}`}>{name}</strong>
-                  <small>{account ? `${account.label}, relié ${formatAgo(account.linkedAt)}` : kind}</small>
+                  <small>{account ? describe(account) : kind}</small>
                 </div>
                 {action}
               </li>
@@ -189,7 +196,9 @@ export function Integrations() {
             <section className="card integration" key={id} aria-label={name}>
               <div className="between">
                 <strong className={`host ${id}`}>{name}</strong>
-                <Pill tone={account ? "ok" : "off"}>{account ? "Relié" : "Non relié"}</Pill>
+                <Pill tone={!account ? "off" : account.lost ? "bad" : "ok"}>
+                  {!account ? "Non relié" : account.lost ? "À relier" : "Relié"}
+                </Pill>
               </div>
               <p>{kind}</p>
               <div className="between">

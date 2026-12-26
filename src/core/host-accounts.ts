@@ -20,6 +20,8 @@ export interface HostAccess {
 export interface LinkedAccount {
   label: string;
   linkedAt: number;
+  /** L'hébergeur a refusé l'accès : le compte est à relier de nouveau. */
+  lost: boolean;
 }
 
 export interface Host {
@@ -46,12 +48,14 @@ function appOf(access: HostAccess, host: HostId): HostApp {
 
 export async function listHosts(db: D1Database, access: HostAccess, member: Member): Promise<Host[]> {
   const { results } = await db
-    .prepare("SELECT host, member_id, label, linked_at FROM host_accounts WHERE member_id = ? OR member_id IS NULL")
+    .prepare(
+      "SELECT host, member_id, label, linked_at, lost_at FROM host_accounts WHERE member_id = ? OR member_id IS NULL",
+    )
     .bind(member.id)
-    .all<{ host: string; member_id: string | null; label: string; linked_at: number }>();
+    .all<{ host: string; member_id: string | null; label: string; linked_at: number; lost_at: number | null }>();
   const find = (host: HostId, memberId: string | null): LinkedAccount | null => {
     const row = results.find((candidate) => candidate.host === host && candidate.member_id === memberId);
-    return row ? { label: row.label, linkedAt: row.linked_at } : null;
+    return row ? { label: row.label, linkedAt: row.linked_at, lost: row.lost_at !== null } : null;
   };
   const allowed = (["hosts.use_shared", "settings.manage"] as const).some((name) => member.permissions.includes(name));
   return HOST_IDS.map((id) => ({
@@ -97,7 +101,8 @@ export async function linkHost(
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (${shared ? "host) WHERE member_id IS NULL" : "host, member_id) WHERE member_id IS NOT NULL"}
          DO UPDATE SET external_id = excluded.external_id, label = excluded.label, token = excluded.token,
-           linked_by = excluded.linked_by, linked_at = excluded.linked_at`,
+           linked_by = excluded.linked_by, linked_at = excluded.linked_at,
+           access = NULL, access_until = 0, renewing_until = 0, lost_at = NULL`,
       )
       .bind(
         id,
