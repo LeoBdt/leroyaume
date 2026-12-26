@@ -6,8 +6,8 @@ import { Refusal } from "./refusal";
 import { toBase64Url } from "./sessions";
 
 /**
- * Accès de l'application elle-même. Sa clé ouvre tous les dépôts où elle est installée : on ne s'en sert que
- * pour obtenir un accès à un seul dépôt, en lecture, et on le rend dès la lecture finie.
+ * Accès de l'application elle-même. Sa clé ouvre tous les dépôts où elle est installée : pour lire du code, on
+ * ne s'en sert que pour obtenir un accès à un seul dépôt, en lecture, et on le rend dès la lecture finie.
  */
 export interface GithubKey {
   clientId: string;
@@ -21,7 +21,7 @@ export type Inspection = Detection & { icons: string[] };
 const MAX_FILE = 200_000;
 const RAW = "application/vnd.github.raw+json";
 
-async function signIdentity({ clientId, privateKey }: GithubKey): Promise<string> {
+export async function signIdentity({ clientId, privateKey }: GithubKey): Promise<string> {
   const encode = (value: object) => toBase64Url(new TextEncoder().encode(JSON.stringify(value)));
   const now = Math.floor(Date.now() / 1000);
   const body = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({ iat: now - 60, exp: now + 300, iss: clientId })}`;
@@ -32,7 +32,7 @@ async function signIdentity({ clientId, privateKey }: GithubKey): Promise<string
   return `${body}.${toBase64Url(new Uint8Array(signature))}`;
 }
 
-const call = (path: string, token: string, init: RequestInit = {}, accept = GITHUB_HEADERS.Accept) =>
+export const call = (path: string, token: string, init: RequestInit = {}, accept = GITHUB_HEADERS.Accept) =>
   fetch(API + path, {
     ...init,
     headers: { ...GITHUB_HEADERS, Accept: accept, Authorization: `Bearer ${token}` },

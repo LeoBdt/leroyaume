@@ -14,7 +14,7 @@ export const GITHUB_HEADERS = {
   "User-Agent": "leroyaume",
   "X-GitHub-Api-Version": "2022-11-28",
 };
-const PER_PAGE = 100;
+export const PER_PAGE = 100;
 /** Un Worker a un nombre limité d'appels par requête. */
 const MAX_PAGES = 20;
 /** Passé ce délai, la liste ne prouve plus rien : la personne a pu perdre l'accès à un dépôt. */
@@ -59,17 +59,18 @@ export async function authorizeUrl(
   return `https://github.com/login/oauth/authorize?${query}`;
 }
 
-interface Found extends Repository {
+export interface Found extends Repository {
   installation: number;
 }
 
-const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+export const isLogin = (value: unknown): value is string => typeof value === "string" && /^[\w-]{1,100}$/.test(value);
+export const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
 /** Tout ce qui vient de GitHub est vérifié : un dépôt à la forme inattendue est ignoré. */
-function toRepository(value: unknown, installation: number): Found | null {
-  const { id, full_name, private: isPrivate, default_branch, permissions } = (value ?? {}) as Record<string, unknown>;
+export function toRepository(value: unknown, installation: number): Found | null {
+  const { id, full_name, private: isPrivate, default_branch } = (value ?? {}) as Record<string, unknown>;
   const name = cleanRepository(full_name);
-  if (!isId(id) || !name || (permissions as { push?: unknown } | undefined)?.push !== true) return null;
+  if (!isId(id) || !name) return null;
   return { id, name, private: isPrivate !== false, defaultBranch: cleanBranch(default_branch) ?? "main", installation };
 }
 
@@ -89,7 +90,8 @@ async function readRepositories(get: (path: string) => Promise<Record<string, un
       if (!Array.isArray(body.repositories)) throw new Error("github_repositories_shape");
       for (const value of body.repositories) {
         const repository = toRepository(value, id);
-        if (repository) found.set(repository.id, repository);
+        // Lus avec le jeton de la personne, ces droits sont les siens.
+        if (repository && value?.permissions?.push === true) found.set(repository.id, repository);
       }
       if (body.repositories.length < PER_PAGE) break;
     }
@@ -133,7 +135,7 @@ export async function connectGithub(
       return (await response.json()) as Record<string, unknown>;
     };
     const { id, login } = await get("/user");
-    if (!isId(id) || typeof login !== "string" || !/^[\w-]{1,100}$/.test(login)) throw new Error("github_user_shape");
+    if (!isId(id) || !isLogin(login)) throw new Error("github_user_shape");
     const { repositories, complete, allRepositories } = await readRepositories(get);
     await db.batch([
       // Les anciens dépôts partent avec l'ancien compte.

@@ -89,8 +89,11 @@ describe("départ vers GitHub", () => {
 
   it("exige une session, notre origine et le jeton anti-falsification", async () => {
     const who = await signIn();
-    for (const method of ["POST", "DELETE"]) {
-      const path = method === "POST" ? "/api/github/connect" : "/api/github";
+    for (const [method, path] of [
+      ["POST", "/api/github/connect"],
+      ["POST", "/api/github/refresh"],
+      ["DELETE", "/api/github"],
+    ] as const) {
       const attempt = async (headers: Record<string, string>) => {
         const body = method === "POST" ? { body: '{"from":"/projets"}' } : {};
         return (await call(path, { method, headers, ...body })).status;
@@ -196,6 +199,175 @@ describe("retour de GitHub", () => {
     expect(requests.at(-1)?.method).toBe("DELETE");
     expect(JSON.stringify(log.mock.calls)).not.toContain(TOKEN);
     expect(await names(who)).toEqual(["leo/forge"]);
+  });
+});
+
+describe("actualisation sans repasser par GitHub", () => {
+  const ACCESS = "acces-installation-de-test";
+  const owned = (id: number, full_name: string, owner: number) => ({
+    ...repository(id, full_name),
+    owner: { id: owner },
+  });
+  const refresh = (who: Person) => call("/api/github/refresh", { method: "POST", headers: who.headers });
+
+  interface App {
+    /** Installations par numéro ; `account.id` 1 est la personne. */
+    installations: Record<number, Record<string, unknown>>;
+    own?: number;
+    repositories: Record<number, unknown[]>;
+    /** Réponse de GitHub pour chaque « dépôt compte ». */
+    rights?: Record<string, unknown>;
+    status?: number;
+    during?: () => Promise<unknown>;
+  }
+
+  /** Faux GitHub vu par l'application. */
+  function fakeApp({ installations, own, repositories, rights = {}, status = 200, during }: App) {
+    const requests: { method: string; path: string; body: string; authorization: string }[] = [];
+    const missing = () => new Response("{}", { status: 404 });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const request = new Request(input as RequestInfo, init as RequestInit);
+      const { pathname, searchParams } = new URL(request.url);
+      const authorization = request.headers.get("Authorization") ?? "";
+      requests.push({ method: request.method, path: pathname, body: await request.text(), authorization });
+      if (request.method === "DELETE") return new Response(null, { status: 204 });
+      if (status !== 200) return new Response("{}", { status });
+      if (/^\/users\/[^/]+\/installation$/.test(pathname)) return own ? Response.json(installations[own]) : missing();
+      const token = pathname.match(/^\/app\/installations\/(\d+)\/access_tokens$/)?.[1];
+      if (token) return Response.json({ token: `${ACCESS}-${token}` }, { status: 201 });
+      const installation = pathname.match(/^\/app\/installations\/(\d+)$/)?.[1];
+      if (installation) {
+        const found = installations[Number(installation)];
+        return found ? Response.json(found) : missing();
+      }
+      if (pathname === "/installation/repositories") {
+        await during?.();
+        const start = (Number(searchParams.get("page")) - 1) * 100;
+        const all = repositories[Number(authorization.split("-").at(-1))] ?? [];
+        return Response.json({ repositories: all.slice(start, start + 100) });
+      }
+      const [, name, login] = pathname.match(/^\/repos\/(.+)\/collaborators\/(.+)\/permission$/) ?? [];
+      const right = rights[`${name} ${login}`];
+      return right ? Response.json(right) : missing();
+    });
+    return requests;
+  }
+  const mine = { id: 7, account: { id: 1, login: "compte" }, repository_selection: "selected" };
+  const guild = { id: 8, account: { id: 99, login: "guilde" }, repository_selection: "selected" };
+  const right = (permission: string, id = 1) => ({ permission, user: { id } });
+  const know = (who: Person, installation: number) =>
+    env.DB.prepare("UPDATE github_repositories SET installation_id = ? WHERE member_id = ?")
+      .bind(installation, who.id)
+      .run();
+
+  it("relit les dépôts de son propre compte, même après 24 heures, et rend l'accès", async () => {
+    const who = await signIn();
+    await giveRepositories(who.id, ["compte/ancien"], 1);
+    const requests = fakeApp({
+      installations: { 7: mine },
+      own: 7,
+      repositories: { 7: [owned(1, "compte/forge", 1), owned(2, "autre/intrus", 5), null] },
+    });
+    expect((await refresh(who)).status).toBe(200);
+    expect(await read(who)).toMatchObject({ account: { expired: false }, repositories: [{ name: "compte/forge" }] });
+    const asked = requests.find(({ path }) => path.endsWith("/access_tokens"));
+    expect(JSON.parse(asked?.body ?? "")).toEqual({ permissions: { metadata: "read" } });
+    expect(requests.at(-1)).toMatchObject({ method: "DELETE", authorization: `Bearer ${ACCESS}-7` });
+    const audit = "SELECT detail FROM audit_log WHERE actor_id = ? AND action = 'github.refresh'";
+    expect(await env.DB.prepare(audit).bind(who.id).first()).toEqual({ detail: '{"repositories":1}' });
+    const dump = await env.DB.batch(
+      ["github_accounts", "github_repositories", "audit_log"].map((table) => env.DB.prepare(`SELECT * FROM ${table}`)),
+    );
+    expect(JSON.stringify(dump)).not.toContain(ACCESS);
+  });
+
+  it("dans une organisation, ne garde que ce que GitHub confirme pour ce compte", async () => {
+    const who = await signIn();
+    await giveRepositories(who.id, ["guilde/ancien"]);
+    await know(who, 8);
+    fakeApp({
+      installations: { 8: guild },
+      repositories: {
+        8: ["ecrit", "gere", "lit", "retire", "homonyme"].map((name, i) => owned(i + 1, `guilde/${name}`, 99)),
+      },
+      rights: {
+        "guilde/ecrit compte": right("write"),
+        "guilde/gere compte": right("admin"),
+        "guilde/lit compte": right("read"),
+        "guilde/homonyme compte": right("admin", 666),
+      },
+    });
+    expect((await refresh(who)).status).toBe(200);
+    expect(await names(who)).toEqual(["guilde/ecrit", "guilde/gere"]);
+  });
+
+  it("n'accepte pas l'installation de quelqu'un qui a repris son ancien nom", async () => {
+    const who = await signIn();
+    await giveRepositories(who.id, []);
+    const requests = fakeApp({
+      installations: { 9: { ...mine, id: 9, account: { id: 666, login: "compte" } } },
+      own: 9,
+      repositories: { 9: [owned(1, "compte/secret", 666)] },
+    });
+    expect(await errorOf(await refresh(who))).toBe("github_reconnect");
+    expect(requests.some(({ path }) => path.endsWith("/access_tokens"))).toBe(false);
+  });
+
+  it("suit un compte renommé grâce à son identifiant", async () => {
+    const who = await signIn();
+    await giveRepositories(who.id, ["compte/forge"]);
+    fakeApp({
+      installations: { 7: { ...mine, account: { id: 1, login: "nouveau" } } },
+      repositories: { 7: [owned(1, "nouveau/forge", 1)] },
+    });
+    expect((await refresh(who)).status).toBe(200);
+    expect(await read(who)).toMatchObject({ account: { login: "nouveau" }, repositories: [{ name: "nouveau/forge" }] });
+  });
+
+  it("repasse par GitHub quand il ne peut pas être sûr, sans toucher à la liste", async () => {
+    const [who, unknown] = [await signIn(), await signIn()];
+    await giveRepositories(who.id, ["guilde/forge"]);
+    await know(who, 8);
+    expect(await errorOf(await refresh(unknown))).toBe("github_reconnect");
+
+    const many = Array.from({ length: 60 }, (_, i) => owned(i + 1, `guilde/depot-${i}`, 99));
+    const requests = fakeApp({ installations: { 8: guild }, repositories: { 8: many } });
+    const refused = await refresh(who);
+    expect(refused.status).toBe(409);
+    expect(await errorOf(refused)).toBe("github_reconnect");
+    expect(requests.length).toBeLessThan(50);
+    expect(requests.at(-1)?.method).toBe("DELETE");
+
+    vi.restoreAllMocks();
+    fakeApp({ installations: { 8: { ...guild, suspended_at: "2026-01-01T00:00:00Z" } }, repositories: {} });
+    expect(await errorOf(await refresh(who))).toBe("github_reconnect");
+    expect(await names(who)).toEqual(["guilde/forge"]);
+  });
+
+  it("garde la liste si GitHub est en panne", async () => {
+    const who = await signIn();
+    await giveRepositories(who.id, ["compte/forge"]);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    fakeApp({ installations: {}, repositories: {}, status: 500 });
+    const failed = await refresh(who);
+    expect(failed.status).toBe(502);
+    expect(log.mock.calls).toEqual([["github_refresh_failed", "github_refresh_500"]]);
+    expect(await names(who)).toEqual(["compte/forge"]);
+  });
+
+  it("ne remet pas une liste retirée pendant la lecture", async () => {
+    const who = await signIn();
+    await giveRepositories(who.id, ["compte/forge"]);
+    fakeApp({
+      installations: { 7: mine },
+      own: 7,
+      repositories: { 7: [owned(1, "compte/forge", 1)] },
+      during: () => env.DB.prepare("DELETE FROM github_accounts WHERE member_id = ?").bind(who.id).run(),
+    });
+    expect(await errorOf(await refresh(who))).toBe("conflict");
+    expect(await read(who)).toMatchObject({ account: null, repositories: [] });
+    const audit = "SELECT count(*) AS n FROM audit_log WHERE actor_id = ? AND action = 'github.refresh'";
+    expect(await env.DB.prepare(audit).bind(who.id).first()).toEqual({ n: 0 });
   });
 });
 

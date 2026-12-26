@@ -116,6 +116,7 @@ export function describeActivity(
     return { what: alone ? what.charAt(0).toUpperCase() + what.slice(1) : `${entry.projectName} : ${what}`, reason };
   }
   if (entry.action === "github.connect") return { what: `GitHub relié (${detail.repositories} dépôts)`, reason };
+  if (entry.action === "github.refresh") return { what: `Dépôts GitHub actualisés (${detail.repositories})`, reason };
   if (entry.action === "github.disconnect") return { what: "GitHub retiré", reason };
   const parts: string[] = [];
   if (typeof detail.role === "string") {

@@ -176,9 +176,10 @@ describe("frein", () => {
   it("arrête quelqu'un qui enchaîne les modifications", async () => {
     const [someone, target] = [await signIn(), await signIn()];
     const statuses = [];
-    for (let i = 0; i < 25; i++) statuses.push((await someone.change(target.id, { projectLimit: 1 })).status);
+    // Le compteur repart de zéro à chaque minute : 41 demandes dépassent la limite même à cheval sur deux minutes.
+    for (let i = 0; i < 41; i++) statuses.push((await someone.change(target.id, { projectLimit: 1 })).status);
     expect(statuses.slice(0, 5)).toEqual([403, 403, 403, 403, 403]);
-    expect(statuses.at(-1)).toBe(429);
+    expect(statuses).toContain(429);
   });
 });
 
