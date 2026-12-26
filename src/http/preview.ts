@@ -17,6 +17,14 @@ const PUBLIC_PAGES = new Map([
   ],
 ]);
 
+/** Certains navigateurs demandent cette adresse sans lire la page. Sans image, ils retiennent que le site n'a pas d'icône. */
+export function iconRequest(request: Request, environment: string): Request {
+  const url = new URL(request.url);
+  if (url.pathname !== "/favicon.ico") return request;
+  url.pathname = environment === "production" ? "/icon.png" : "/icon-preprod.png";
+  return new Request(url, request);
+}
+
 export function withPreview(response: Response, pathname: string, environment: string): Response {
   if (!response.headers.get("Content-Type")?.startsWith("text/html")) return response;
   const page = PUBLIC_PAGES.get(pathname);
@@ -38,6 +46,13 @@ export function withPreview(response: Response, pathname: string, environment: s
   }
   // Rouge partout ailleurs que sur le vrai site, comme le logo et l'icône de l'onglet.
   if (!production) {
+    rewriter.on("link[href^='/icon.'], link[href^='/manifest.']", {
+      element: (link) =>
+        void link.setAttribute(
+          "href",
+          (link.getAttribute("href") ?? "").replace(/^\/(icon|manifest)\./, "/$1-preprod."),
+        ),
+    });
     content('meta[name="theme-color"]', "#bf3529");
     content('meta[property="og:site_name"]', host);
     content('meta[property="og:image"]', `https://${host}/card-preprod.png`);

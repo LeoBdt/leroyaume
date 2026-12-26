@@ -14,12 +14,3 @@ export const VERSION = versionLabel(
   import.meta.env.VITE_VERSION,
   import.meta.env.VITE_COMMIT,
 );
-
-export function markIcons(): void {
-  if (isProduction(location.hostname)) return;
-  for (const link of document.querySelectorAll<HTMLLinkElement>(
-    "link[rel~=icon], link[rel=apple-touch-icon], link[rel=manifest]",
-  )) {
-    link.href = link.href.replace(/\/(icon|manifest)\./, "/$1-preprod.");
-  }
-}
