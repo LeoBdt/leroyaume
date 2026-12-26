@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Member } from "./api";
+import { VERSION } from "./environment";
 import { Link } from "./router";
 import { leave } from "./Shell";
 import { currentTheme, toggleTheme } from "./theme";
@@ -47,6 +48,7 @@ export function Me({ me }: { me: Member }) {
           <strong className="t">Se déconnecter</strong>
         </button>
       </div>
+      <small className="version">{VERSION}</small>
     </>
   );
 }

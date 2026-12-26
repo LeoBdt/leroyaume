@@ -8,9 +8,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import type { MemberSummary } from "./api";
 import { LOGO_BACKGROUND } from "./environment";
 import { ROLE_LABELS } from "./labels";
+import { useDialog, useFold, useIndicator, useLeave } from "./motion";
 import { usePhone } from "./phone";
 import { Link } from "./router";
 
@@ -300,8 +302,10 @@ export function Segments<T extends string>(props: {
   disabled?: boolean;
   onChange: (value: T) => void;
 }) {
+  const choices = useRef<HTMLFieldSetElement>(null);
+  useIndicator(choices);
   return (
-    <fieldset className="seg" aria-label={props.label} disabled={props.disabled}>
+    <fieldset ref={choices} className="seg" aria-label={props.label} disabled={props.disabled}>
       {props.options.map(([value, label]) => (
         <button type="button" key={value} aria-pressed={value === props.value} onClick={() => props.onChange(value)}>
           {label}
@@ -397,6 +401,7 @@ interface Tab {
 
 export function Tabs({ label, items }: { label: string; items: Tab[] }) {
   const nav = useRef<HTMLElement>(null);
+  useIndicator(nav, "::after");
   const active = items.find((item) => item.active)?.href;
   // Sur un petit écran, la rangée défile : l'onglet ouvert reste visible.
   useEffect(() => {
@@ -425,10 +430,18 @@ export function Confirm(props: {
   onConfirm: () => void;
   onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => dialog.current?.showModal(), []);
+  const dialog = useDialog();
   return (
-    <dialog ref={dialog} className="modal" aria-labelledby="confirm-title" onClose={props.onClose}>
+    <dialog
+      ref={dialog}
+      className="modal"
+      aria-labelledby="confirm-title"
+      onClose={props.onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        props.onClose();
+      }}
+    >
       <h2 id="confirm-title">{props.title}</h2>
       <div className="modal-body">{props.children}</div>
       <div className="form-foot">
@@ -447,3 +460,45 @@ export function Confirm(props: {
     </dialog>
   );
 }
+
+/** Contenu d'une ligne qui se déplie. `unfold` : il se déplie aussi à son arrivée dans une liste déjà affichée. */
+export function Fold(props: { id: string; className: string; open: boolean; unfold: boolean; children: ReactNode }) {
+  const { open, unfold } = props;
+  const box = useRef<HTMLDivElement>(null);
+  const [kept, setKept] = useState(open);
+  if (open && !kept) setKept(true);
+  useFold(box, open, { unfold, onClosed: () => setKept(false) });
+  return (
+    kept && (
+      <div ref={box} inert={!open}>
+        <div className={props.className} id={props.id}>
+          {props.children}
+        </div>
+      </div>
+    )
+  );
+}
+
+interface Message {
+  bad: boolean;
+  text: string;
+}
+
+function ToastBox({ bad, text, onClose }: Message & { onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLeave(box);
+  return (
+    <div ref={box} className={bad ? "toast bad" : "toast"} role={bad ? "alert" : undefined}>
+      {text}
+      {bad && (
+        <button type="button" aria-label="Fermer" onClick={onClose}>
+          ✕
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Le résultat d'une action, par-dessus la page et hors d'elle : il ne suit pas un écran qui glisse. */
+export const Toast = ({ message, onClose }: { message: Message | null; onClose: () => void }) =>
+  createPortal(<div aria-live="polite">{message && <ToastBox {...message} onClose={onClose} />}</div>, document.body);

@@ -70,9 +70,10 @@ Ce que couvrent les tests :
 | `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.      |
 | `test/github.spec.ts`         | Liaison GitHub (simulé), actualisation sans GitHub, pannes, jeton révoqué, jamais gardé.   |
 | `test/detect.spec.ts`         | Type deviné d'après les fichiers, accès limité à un dépôt et rendu.                        |
-| `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site.                                                   |
+| `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site, et le commit ne suit la version qu'ailleurs.      |
 | `test/preview.spec.ts`        | Aperçu de lien dans les deux environnements : balises, image, rien sur un projet.          |
 | `test/phone.spec.ts`          | Plein écran depuis l'écran d'accueil, avec l'icône de l'environnement.                     |
+| `test/moves.spec.ts`          | Sens du glissement entre deux écrans : aller, retour, onglets, étapes, redirections.       |
 | `test/node/check-secrets.mjs` | Le détecteur reconnaît chaque type de secret, et bloque un vrai `git push`.                |
 | `test/node/deploy.mjs`        | La mise en ligne n'ouvre jamais une version cassée et remet la précédente en cas d'échec.  |
 
@@ -127,7 +128,7 @@ l'onglet [Actions](https://github.com/LeoBdt/leroyaume/actions).
 2. Clique sur « Run workflow », choisis la branche, puis confirme.
 3. Une fois l'exécution verte, essaie-la sur [preprod.leroyaume.fun](https://preprod.leroyaume.fun).
 
-Son logo et son icône d'onglet sont rouges. La préproduction a sa propre base et ne montre qu'une version à la fois : la prochaine fusion sur `main` ou le
+Son logo et son icône d'onglet sont rouges, et le commit essayé suit le numéro de version. La préproduction a sa propre base et ne montre qu'une version à la fois : la prochaine fusion sur `main` ou le
 prochain essai remplace celle-ci. Une migration déjà essayée y reste appliquée : pour la corriger, ajoute un
 nouveau fichier au lieu de modifier celui qui a été essayé.
 

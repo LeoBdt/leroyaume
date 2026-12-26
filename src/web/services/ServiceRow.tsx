@@ -3,7 +3,7 @@ import { BUILD_COMMAND_MAX, KINDS, SERVICE_NAME_MAX } from "../../core/project-r
 import { DOMAIN, KIND_LABELS } from "../labels";
 import { usePhone, useTop } from "../phone";
 import { SUBDOMAIN_MAX } from "../subdomain";
-import { Field, Icon, Pill, Segments, Switch, Tag } from "../ui";
+import { Field, Fold, Icon, Pill, Segments, Switch, Tag } from "../ui";
 import { hasProblem, ofKind, runsLine, type ServiceDraft, type ServiceProblems } from "./draft";
 
 /**
@@ -14,6 +14,8 @@ export function ServiceRow(props: {
   draft: ServiceDraft;
   problems: ServiceProblems;
   open: boolean;
+  /** La ligne vient d'être ajoutée à la liste : elle se déplie en arrivant. */
+  unfold?: boolean;
   /** Sur téléphone, un autre service occupe l'écran. */
   hidden?: boolean;
   onToggle: () => void;
@@ -191,27 +193,25 @@ export function ServiceRow(props: {
           <span className="toggle">{open ? "Fermer" : "Régler"}</span>
         </button>
       </div>
-      {open && (
-        <div className="service-body" id={body}>
-          <div className="between">
-            <strong>Type</strong>
-            {kind}
-          </div>
-          <div className="pair">
-            {reachable}
-            {alwaysOn}
-          </div>
-          <div className="pair">
-            {name}
-            {subdomain}
-          </div>
-          <div className="pair">
-            {folder}
-            {build}
-          </div>
-          {props.children}
+      <Fold open={open} unfold={props.unfold ?? false} className="service-body" id={body}>
+        <div className="between">
+          <strong>Type</strong>
+          {kind}
         </div>
-      )}
+        <div className="pair">
+          {reachable}
+          {alwaysOn}
+        </div>
+        <div className="pair">
+          {name}
+          {subdomain}
+        </div>
+        <div className="pair">
+          {folder}
+          {build}
+        </div>
+        {props.children}
+      </Fold>
     </li>
   );
 }
