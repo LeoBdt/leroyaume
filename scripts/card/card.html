@@ -1,0 +1,102 @@
+<!doctype html>
+<!--
+  Source des images d'aperçu de lien, public/card.png et public/card-preprod.png (1200 × 630).
+  Après une modification, depuis la racine du dépôt, avec Chrome sans fenêtre :
+
+    chrome --headless --allow-file-access-from-files --hide-scrollbars --force-device-scale-factor=1 \
+      --window-size=1200,630 --virtual-time-budget=3000 \
+      --screenshot="$PWD/public/card.png" "file://$PWD/scripts/card/card.html"
+
+  Pour la préproduction : `card.html?preprod` et `public/card-preprod.png`.
+-->
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Image d'aperçu</title>
+    <style>
+      @font-face {
+        font-family: Geist;
+        src: url("../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2");
+        font-weight: 100 900;
+      }
+      @font-face {
+        font-family: "Geist Mono";
+        src: url("../../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2");
+        font-weight: 100 900;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        display: grid;
+        grid-template-columns: 480px 720px;
+        background: #f0efea;
+        color: #4a2c06;
+        font-family: Geist, sans-serif;
+      }
+      /* Le logo mesure 16 cases : à 416 px, chacune fait 26 px exactement, donc aucun flou. */
+      .logo {
+        background: #4a90e2;
+        border-right: 13px solid #f2b632;
+        overflow: hidden;
+      }
+      .preprod .logo {
+        background: #bf3529;
+      }
+      .logo img {
+        display: block;
+        width: 416px;
+        height: 416px;
+        margin: 94px 0 0 25px;
+      }
+      .text {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 89px 55px;
+      }
+      h1 {
+        font-size: 112px;
+        font-weight: 700;
+        line-height: 1;
+        letter-spacing: -0.045em;
+        margin-left: -5px;
+      }
+      p {
+        margin-top: 34px;
+        font-size: 44px;
+        font-weight: 500;
+        line-height: 1.25;
+        letter-spacing: -0.015em;
+      }
+      .address {
+        font: 600 40px / 1 "Geist Mono", monospace;
+        letter-spacing: -0.02em;
+      }
+      .preprod .address {
+        color: #bf3529;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="logo"><img src="../../public/icon.svg" alt="" /></div>
+    <div class="text">
+      <div>
+        <h1>Le Royaume</h1>
+        <p>Les projets du serveur Discord</p>
+      </div>
+      <div class="address">leroyaume.fun</div>
+    </div>
+    <script>
+      if (location.search === "?preprod") {
+        document.body.classList.add("preprod");
+        document.querySelector("img").src = "../../public/icon-preprod.svg";
+        document.querySelector(".address").textContent = "preprod.leroyaume.fun";
+      }
+    </script>
+  </body>
+</html>

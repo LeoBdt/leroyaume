@@ -17,6 +17,9 @@ export const currentTheme = (): Theme =>
 
 export function applyTheme(theme = currentTheme()): void {
   document.documentElement.dataset.theme = theme;
+  // La couleur écrite dans la page est celle de l'aperçu de lien. Ici, la barre du navigateur suit le fond.
+  const background = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", background);
 }
 
 export function toggleTheme(): Theme {
