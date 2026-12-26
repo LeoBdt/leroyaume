@@ -22,7 +22,19 @@ import { Services } from "./project/Services";
 import { Settings } from "./project/Settings";
 import { Team } from "./project/Team";
 import { Link } from "./router";
-import { Avatar, CardHead, CopyButton, Icon, type IconName, Loading, Notice, ProjectIcon, Select, Tabs } from "./ui";
+import {
+  Avatar,
+  CardHead,
+  CopyButton,
+  Icon,
+  type IconName,
+  Loading,
+  Notice,
+  ProjectIcon,
+  Select,
+  Tabs,
+  Toast,
+} from "./ui";
 
 export const PROJECT_TABS = {
   "": { label: "Aperçu", icon: "eye", View: Overview },
@@ -327,18 +339,7 @@ export function ProjectPage(props: {
           )}
         </>
       )}
-      <div aria-live="polite">
-        {toast && (
-          <div className={toast.bad ? "toast bad" : "toast"} role={toast.bad ? "alert" : undefined}>
-            {toast.text}
-            {toast.bad && (
-              <button type="button" aria-label="Fermer" onClick={() => setToast(null)}>
-                ✕
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      <Toast message={toast} onClose={() => setToast(null)} />
     </>
   );
 }

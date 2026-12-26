@@ -4,7 +4,7 @@ import { type Activity, fetchActivity, KEYS, type MemberSummary } from "./api";
 import { arrive, lastKnown } from "./cache";
 import { describeActivity, formatAgo } from "./labels";
 import { usePhone } from "./phone";
-import { Chips, Dot, Loading, Notice, PageHead, Pill } from "./ui";
+import { Chips, Dot, Loading, Notice, PageHead, Pill, Segments } from "./ui";
 
 const OUTCOMES = { ok: ["ok", "Fait"], refused: ["bad", "Refusé"], failed: ["bad", "Échoué"] } as const;
 
@@ -108,13 +108,7 @@ export function ActivityPage({ members }: { members: MemberSummary[] }) {
       ) : (
         <section className="card flush" aria-label="Actions" aria-busy={activity === null}>
           <div className="toolbar">
-            <fieldset className="seg" aria-label="Filtrer les actions">
-              {FILTERS.map(([value, label]) => (
-                <button type="button" key={value} aria-pressed={outcome === value} onClick={() => setOutcome(value)}>
-                  {label}
-                </button>
-              ))}
-            </fieldset>
+            <Segments label="Filtrer les actions" value={outcome} options={FILTERS} onChange={setOutcome} />
           </div>
           <div className="table-wrap">
             <table className="log">

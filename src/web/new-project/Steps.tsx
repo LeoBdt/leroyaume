@@ -248,6 +248,7 @@ export function ServicesStep({ draft, problems, onChange }: StepProps) {
   const phone = usePhone();
   // Un service ajouté à la main n'a pas encore de nom : il s'ouvre tout seul.
   const local = useState<string | null>((services.find(({ name }) => !name) ?? services[0]).key);
+  const [first] = useState(local[0]);
   const [screen, show, back] = useScreen(SERVICE_SCREEN);
   // Sur téléphone, le service ouvert est un écran : le bouton retour revient à la liste.
   const [wanted, setOpen] = phone ? [screen, (key: string | null) => (key ? show(key) : back())] : local;
@@ -283,6 +284,7 @@ export function ServicesStep({ draft, problems, onChange }: StepProps) {
           draft={service}
           problems={known}
           open={open === service.key}
+          unfold={service.key !== first}
           hidden={open !== null}
           onToggle={() => setOpen(open === service.key ? null : service.key)}
           onChange={(next) => change(service, next)}

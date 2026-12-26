@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { useDialog } from "./motion";
 import { normalize } from "./search";
 import { Icon, type IconName } from "./ui";
 
@@ -14,12 +15,11 @@ const SHOWN = 12;
 
 /** Recherche rapide : tout ce qu'on peut ouvrir ou lancer, au clavier. */
 export function Palette({ commands, onClose }: { commands: Command[]; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useDialog();
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
-  useEffect(() => dialog.current?.showModal(), []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: le choix courant change avec l'index
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
@@ -29,7 +29,7 @@ export function Palette({ commands, onClose }: { commands: Command[]; onClose: (
   const shown = commands.filter((command) => normalize(command.label).includes(wanted)).slice(0, SHOWN);
   const run = (command: Command | undefined) => {
     if (!command) return;
-    dialog.current?.close();
+    onClose();
     command.run();
   };
   const onKey = (event: KeyboardEvent) => {
@@ -50,7 +50,11 @@ export function Palette({ commands, onClose }: { commands: Command[]; onClose: (
       className="pal"
       aria-label="Recherche rapide"
       onClose={onClose}
-      onClick={(event) => event.target === dialog.current && dialog.current.close()}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => event.target === dialog.current && onClose()}
     >
       <input
         type="text"

@@ -5,7 +5,7 @@ import { formatAgo, formatDate, ROLE_LABELS } from "./labels";
 import { TopActions, usePhone } from "./phone";
 import { Link, navigate } from "./router";
 import { normalize } from "./search";
-import { Avatar, Chips, Icon, MemberTags, PageHead, Pill, Search } from "./ui";
+import { Avatar, Chips, Icon, MemberTags, PageHead, Pill, Search, Segments } from "./ui";
 
 /** Raccourci à la souris : toute la ligne ouvre la fiche. Au clavier, c'est le lien du nom qui sert. */
 const openRow = (event: MouseEvent, id: string) => {
@@ -23,6 +23,7 @@ export function Members({ members, projects, meId }: { members: MemberSummary[];
       (role === "tous" || member.role === role) &&
       normalize(`${member.displayName} ${member.username}`).includes(wanted),
   );
+  const roles = [["tous", "Tous"], ...ROLES.map((name) => [name, ROLE_LABELS[name].name] as const)] as const;
   const plural = members.length > 1 ? "s" : "";
   const none = (
     <div className="empty">
@@ -54,12 +55,7 @@ export function Members({ members, projects, meId }: { members: MemberSummary[];
         {searching && (
           <Search label="Chercher un membre" placeholder="Nom ou pseudo…" value={query} autoFocus onChange={setQuery} />
         )}
-        <Chips
-          label="Filtrer par rôle"
-          value={role}
-          options={[["tous", "Tous"], ...ROLES.map((name) => [name, ROLE_LABELS[name].name] as const)]}
-          onChange={setRole}
-        />
+        <Chips label="Filtrer par rôle" value={role} options={roles} onChange={setRole} />
         {shown.length === 0 ? (
           <div className="card">{none}</div>
         ) : (
@@ -113,13 +109,7 @@ export function Members({ members, projects, meId }: { members: MemberSummary[];
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <fieldset className="seg" aria-label="Filtrer par rôle">
-            {(["tous", ...ROLES] as const).map((name) => (
-              <button type="button" key={name} aria-pressed={role === name} onClick={() => setRole(name)}>
-                {name === "tous" ? "Tous" : ROLE_LABELS[name].name}
-              </button>
-            ))}
-          </fieldset>
+          <Segments label="Filtrer par rôle" value={role} options={roles} onChange={setRole} />
         </div>
         <div className="table-wrap">
           <table>
