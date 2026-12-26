@@ -142,6 +142,7 @@ export function HostAccountsCard() {
 export function Integrations() {
   const { hosts, error, busy, connect, disconnect } = useHosts(true);
   const [leaving, setLeaving] = useState<Host | null>(null);
+  const [joining, setJoining] = useState<Host | null>(null);
   const phone = usePhone();
   const entries = HOSTS.map((entry) => {
     const host = hosts?.find(({ id }) => id === entry.id);
@@ -155,7 +156,7 @@ export function Integrations() {
           linked={account !== null}
           busy={busy}
           strong={!phone}
-          onLink={connect}
+          onLink={setJoining}
           onUnlink={setLeaving}
         />
       ),
@@ -198,6 +199,22 @@ export function Integrations() {
             </section>
           ))}
         </div>
+      )}
+      {joining && (
+        <Confirm
+          title={`Relier un compte ${joining.name} au Royaume ?`}
+          action="Relier"
+          onConfirm={() => {
+            setJoining(null);
+            connect(joining);
+          }}
+          onClose={() => setJoining(null)}
+        >
+          <p>
+            Ce compte servira aux projets du Royaume, et c'est lui qui les paiera. Pour tes propres projets, relie ton
+            compte depuis ta fiche.
+          </p>
+        </Confirm>
       )}
       {leaving && (
         <Unlink host={leaving} shared onConfirm={() => disconnect(leaving)} onClose={() => setLeaving(null)} />
