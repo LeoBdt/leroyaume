@@ -2519,7 +2519,8 @@ select.inp {
   .toast {
     left: 13px;
     right: 13px;
-    bottom: calc(89px + env(safe-area-inset-bottom));
+    /* Juste au-dessus de ce qui occupe le bas de l'écran : menu, bouton, clavier, ou rien. */
+    bottom: calc(max(var(--foot, 0px), env(safe-area-inset-bottom)) + var(--keyboard, 0px) + 13px);
     max-width: none;
   }
   .keys {
