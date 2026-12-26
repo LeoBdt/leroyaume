@@ -155,7 +155,7 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
   );
 }
 
-function Added({ onDone, ...context }: RowProps & { onDone: () => void }) {
+function Added({ onDone, unfold, ...context }: RowProps & { unfold: boolean; onDone: () => void }) {
   const { details, busy, act, problemsOf } = context;
   const { project } = details;
   const phone = usePhone();
@@ -180,6 +180,7 @@ function Added({ onDone, ...context }: RowProps & { onDone: () => void }) {
       draft={draft}
       problems={draft.name ? problems : { ...problems, name: null, subdomain: null }}
       open
+      unfold={unfold}
       onToggle={onDone}
       onChange={change}
     >
@@ -206,7 +207,8 @@ export function Services(context: Context) {
   const { project } = details;
   const phone = usePhone();
   // Avec un seul service, on arrive ici pour en ajouter un.
-  const local = useState<string | null>(project.services.length === 1 ? NEW : null);
+  const alone = project.services.length === 1;
+  const local = useState<string | null>(alone ? NEW : null);
   const [screen, show, back] = useScreen("service");
   // Sur téléphone, le service ouvert est un écran : le bouton retour revient à la liste.
   const [open, setOpen] = phone ? [screen, (key: string | null) => (key ? show(key) : back())] : local;
@@ -226,7 +228,7 @@ export function Services(context: Context) {
       {project.services.map((service) => (
         <Existing key={JSON.stringify(service)} {...row(service.id)} service={service} />
       ))}
-      {adding && <Added {...row(NEW)} onDone={() => setOpen(null)} />}
+      {adding && <Added {...row(NEW)} unfold={!alone} onDone={() => setOpen(null)} />}
     </>
   );
   if (phone) {

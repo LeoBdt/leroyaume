@@ -1,6 +1,8 @@
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Permission } from "../core/permissions";
 import { logout, type Member, type MemberSummary, type Project } from "./api";
+import { VERSION } from "./environment";
+import { useIndicator, useScreenMotion } from "./motion";
 import { type Command, Palette } from "./Palette";
 import { Popover } from "./Popover";
 import { FrameContext, type Top, useFoot, usePhone } from "./phone";
@@ -44,6 +46,12 @@ export function Shell({ me, section, crumbs, bare, projects, members, children }
   const [top, setTop] = useState<Top | null>(null);
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   useFoot(foot);
+  const main = useRef<HTMLElement>(null);
+  const side = useRef<HTMLElement>(null);
+  const menu = useRef<HTMLElement>(null);
+  useScreenMotion(main, phone);
+  useIndicator(side);
+  useIndicator(menu);
   const frame = useMemo(() => ({ head, actions, bar, setTop }), [head, actions, bar]);
   const live = projects.filter((project) => project.deletedAt === null);
   const counts: Partial<Record<Section, number>> = { projets: live.length, membres: members.length };
@@ -122,7 +130,7 @@ export function Shell({ me, section, crumbs, bare, projects, members, children }
               <Logo />
               Le Royaume
             </div>
-            <nav aria-label="Navigation principale">
+            <nav ref={side} aria-label="Navigation principale">
               {pages.map((entry) => (
                 <Link
                   key={entry.section}
@@ -136,6 +144,7 @@ export function Shell({ me, section, crumbs, bare, projects, members, children }
                 </Link>
               ))}
             </nav>
+            <small className="version">{VERSION}</small>
           </aside>
         )}
         <div className="main">
@@ -211,7 +220,7 @@ export function Shell({ me, section, crumbs, bare, projects, members, children }
               </Popover>
             </div>
           )}
-          <main className="page" id="contenu" tabIndex={-1}>
+          <main ref={main} className="page" id="contenu" tabIndex={-1}>
             {children}
           </main>
         </div>
@@ -220,7 +229,7 @@ export function Shell({ me, section, crumbs, bare, projects, members, children }
             <div ref={setBar} />
             {/* Le menu reste sur les écrans de premier niveau : un écran de détail a sa flèche de retour. */}
             {crumbs.length === 1 && (
-              <nav className="pnav" aria-label="Navigation principale">
+              <nav ref={menu} className="pnav" aria-label="Navigation principale">
                 {pages.map((entry) => (
                   <Link
                     key={entry.section}
