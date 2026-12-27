@@ -423,7 +423,27 @@ export function Tabs({ label, items }: { label: string; items: Tab[] }) {
   );
 }
 
-/** Fenêtre de confirmation. S'ouvre à l'affichage, se ferme avec Échap. */
+/** Fenêtre. S'ouvre à l'affichage, se ferme avec Échap. */
+export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+  const dialog = useDialog();
+  return (
+    <dialog
+      ref={dialog}
+      className="modal"
+      aria-labelledby="modal-title"
+      onClose={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <h2 id="modal-title">{title}</h2>
+      {children}
+    </dialog>
+  );
+}
+
+/** Demande de confirmation. */
 export function Confirm(props: {
   title: string;
   children: ReactNode;
@@ -433,19 +453,8 @@ export function Confirm(props: {
   onConfirm: () => void;
   onClose: () => void;
 }) {
-  const dialog = useDialog();
   return (
-    <dialog
-      ref={dialog}
-      className="modal"
-      aria-labelledby="confirm-title"
-      onClose={props.onClose}
-      onCancel={(event) => {
-        event.preventDefault();
-        props.onClose();
-      }}
-    >
-      <h2 id="confirm-title">{props.title}</h2>
+    <Modal title={props.title} onClose={props.onClose}>
       <div className="modal-body">{props.children}</div>
       <div className="form-foot">
         <button type="button" className="btn" onClick={props.onClose}>
@@ -460,7 +469,7 @@ export function Confirm(props: {
           {props.action}
         </button>
       </div>
-    </dialog>
+    </Modal>
   );
 }
 

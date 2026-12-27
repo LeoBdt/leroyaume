@@ -6,6 +6,7 @@ import {
   type HostModule,
   HostRefused,
   type LogLine,
+  type Place,
   RepositoryDenied,
   type Run,
   type RunStatus,
@@ -101,6 +102,13 @@ const toRun = (raw: RawRun): Run => ({
 
 const RUNS = 5;
 const LOG_LINES = 500;
+const VARIABLES = 500;
+
+const target = ({ project, environment }: Place, service: string) => ({
+  projectId: project,
+  environmentId: environment,
+  serviceId: service,
+});
 
 export const railway: HostModule = {
   name: "Railway",
@@ -322,6 +330,35 @@ export const railway: HostModule = {
         error: /^(err|error|fatal|critical)$/i.test(severity ?? ""),
       }),
     );
+  },
+
+  async readVariables(access, place, service) {
+    // La demande `variables` de Railway rend les valeurs. Celle-ci ne donne que les noms : elle seule est permise ici.
+    const { environment } = await ask<{
+      environment: { variables: { edges: { node: { name: string; serviceId: string | null; updatedAt: string } }[] } };
+    }>(
+      access,
+      "variables",
+      `query ($id: String!) {
+        environment(id: $id) { variables(first: ${VARIABLES}) { edges { node { name serviceId updatedAt } } } }
+      }`,
+      { id: place.environment },
+    );
+    return environment.variables.edges
+      .filter(({ node }) => node.serviceId === service)
+      .map(({ node }) => ({ name: node.name, at: Date.parse(node.updatedAt) }));
+  },
+
+  async setVariable(access, place, service, name, value) {
+    await ask(access, "variable_set", "mutation ($input: VariableUpsertInput!) { variableUpsert(input: $input) }", {
+      input: { ...target(place, service), name, value, skipDeploys: true },
+    });
+  },
+
+  async removeVariable(access, place, service, name) {
+    await ask(access, "variable_delete", "mutation ($input: VariableDeleteInput!) { variableDelete(input: $input) }", {
+      input: { ...target(place, service), name },
+    });
   },
 
   async removeService(access, service) {

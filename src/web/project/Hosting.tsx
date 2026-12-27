@@ -1,16 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LogLine, LogSource } from "../../core/hosts/contract";
 import { type Deployment, fetchLogs, messageOf, type Project } from "../api";
-import { deploymentOf, isActive, PROVIDERS, RUNS } from "../deployment";
+import { isActive, PROVIDERS, RUNS } from "../deployment";
 import { formatAgo } from "../labels";
 import { StatusPill } from "../ProjectCard";
 import { usePhone } from "../phone";
 import { Link } from "../router";
-import { CardHead, Empty, Icon, Loading, Pill, Search, Segments, Tag } from "../ui";
+import { CardHead, Empty, Icon, Loading, Pill, Search, Segments } from "../ui";
 import { type Context, NOUNS } from "./context";
 import { useDeployingContext } from "./deploying";
 
-/** Déploiements, journaux et variables : ce qui se lit chez l'hébergeur. */
+/** Déploiements et journaux : ce qui se lit chez l'hébergeur. */
 
 /** Lance tout le projet. Tant qu'il manque un hébergeur ou un dépôt, mène là où ils se choisissent. */
 export function DeployButton({ project }: { project: Project }) {
@@ -375,26 +375,6 @@ export function Logs({ details: { project }, service }: Context) {
         {source === "build" ? "journal de build du dernier déploiement" : "journal d'exécution"}. Les agents lisent les
         mêmes lignes avec <span className="mono">deploy.logs</span>.
       </p>
-    </>
-  );
-}
-
-export function Variables({ details: { project } }: Context) {
-  const { provider } = deploymentOf(project);
-  return (
-    <>
-      <section className="card flush" aria-labelledby="variables-title">
-        <CardHead id="variables-title" title="Variables d'environnement">
-          {provider && <Tag>{PROVIDERS[provider]}</Tag>}
-        </CardHead>
-        <Empty
-          icon="key"
-          title={project.hosted && provider ? `Réglées chez ${PROVIDERS[provider]}` : "Aucune variable"}
-        >
-          Clés d'API, adresses de base de données, réglages : tout ce que le projet lit au démarrage.
-        </Empty>
-      </section>
-      <p className="hint below">Le site montre les noms, jamais les valeurs. Elles se règlent chez l'hébergeur.</p>
     </>
   );
 }

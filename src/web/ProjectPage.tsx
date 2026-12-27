@@ -17,11 +17,12 @@ import { BottomBar, TopActions, TopIdentity, usePhone } from "./phone";
 import type { Context } from "./project/context";
 import { Domains } from "./project/Domains";
 import { DeniedBanner, DeployConfirm, DeployingContext, useDeploying } from "./project/deploying";
-import { DeployButton, Deployments, Logs, Variables } from "./project/Hosting";
+import { DeployButton, Deployments, Logs } from "./project/Hosting";
 import { Overview } from "./project/Overview";
 import { Services } from "./project/Services";
 import { Settings } from "./project/Settings";
 import { Team } from "./project/Team";
+import { Variables } from "./project/Variables";
 import { Link } from "./router";
 import {
   Avatar,

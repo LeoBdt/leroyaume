@@ -185,7 +185,7 @@ function Sheet({ details: { project }, settings, service }: Context) {
         <dt>Variables</dt>
         <dd>
           <Link className="link" href={`${page}/variables`}>
-            {project.hosted ? "Chez l'hébergeur" : "Aucune"}
+            Voir
           </Link>
         </dd>
       </dl>

@@ -14,7 +14,7 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
    l'API HTTP et le serveur MCP n'en sont que des façades. Une action possible dans l'interface doit
    exister comme outil MCP, et inversement. Pas de logique métier dans une façade.
 2. **Hébergeurs en modules.** Chaque hébergeur implémente le même contrat (créer, déployer, arrêter, lire l'état
-   et les journaux, lister les noms des variables, rattacher un domaine, supprimer). Le cœur ne connaît aucun
+   et les journaux, lister les noms des variables et en régler une, rattacher un domaine, supprimer). Le cœur ne connaît aucun
    hébergeur par son nom. Ajouter un hébergeur = ajouter un module, sans toucher aux projets existants.
 3. **Les services externes sont appelés par leur API**, avec un jeton au périmètre minimal. Les serveurs
    MCP des fournisseurs sont pour les agents interactifs, pas pour notre backend.
@@ -33,10 +33,11 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
   chaque push ; ses motifs sont eux-mêmes testés. Un verrou local, installé par
   `pnpm install`, lit chaque commit avant un `git push` et bloque l'envoi : on ne le contourne jamais (`--no-verify`). Un secret poussé par erreur est considéré comme
   compromis : on le révoque tout de suite, on ne se contente pas de le retirer de l'historique.
-- **Variables d'environnement : les noms seulement.** Le site montre quelles variables un projet utilise,
-  comme une documentation. Aucune interface, API ou outil MCP ne permet de lire, saisir ou modifier une
-  valeur, ni pour un membre ni pour un agent : elle se règle chez l'hébergeur. Aucune valeur n'est stockée
-  chez nous ni n'apparaît dans un journal, un message d'erreur ou une trace.
+- **Variables d'environnement : une valeur s'écrit, ne se relit jamais.** Un Gérant la tape sur le site, qui la remet
+  aussitôt à l'hébergeur et l'oublie. Le site ne montre que les noms, à l'équipe. Aucune valeur n'est stockée chez nous
+  ni n'apparaît dans une réponse, un journal, un message d'erreur ou une trace, et le site ne demande jamais à
+  l'hébergeur une réponse qui en contient. Un agent lit les noms seulement : régler ou supprimer une variable demande une
+  personne sur le site. C'est la seule exception au principe 1.
 - Un compte d'hébergeur se relie en passant par l'hébergeur : son mot de passe n'est jamais demandé. L'accès reçu est la
   seule exception à la règle suivante : il y en a un par membre, donc il est dans la base, chiffré avec une clé qui n'est
   que dans le coffre. Il n'est jamais renvoyé, ni écrit dans un journal.
