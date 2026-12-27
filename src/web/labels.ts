@@ -42,6 +42,9 @@ export const PROJECT_ROLE_LABELS: Record<ProjectRole, { name: string; hint: stri
 export const DOMAIN = "leroyaume.fun";
 export const addressOf = (service: { subdomain: string | null }) =>
   service.subdomain ? `${service.subdomain}.${DOMAIN}` : null;
+/** Où il répond vraiment : chez son hébergeur s'il y est, sinon l'adresse qui lui est réservée. */
+export const reachedAt = (service: { subdomain: string | null; url: string | null }) =>
+  service.url ?? addressOf(service);
 /** Le service que l'on montre quand il n'y a de la place que pour un : le premier qui a une adresse. */
 export const mainService = ({ services }: Pick<Project, "services">) =>
   services.find(({ subdomain }) => subdomain) ?? services[0];
@@ -68,6 +71,17 @@ const REASONS: Record<string, string> = {
   cannot_grant: "droit non possédé",
   owner_protected: "propriétaire protégé",
   repository_unavailable: "dépôt hors de sa liste GitHub",
+  host_repository: "dépôt fermé à l'hébergeur",
+  host_missing: "aucun compte relié",
+  host_relink: "compte à relier de nouveau",
+  host_unavailable: "hébergeur indisponible",
+  host_down: "hébergeur en panne",
+  host_busy: "hébergeur saturé",
+  host_refused: "refusé par l'hébergeur",
+  host_gone: "introuvable chez l'hébergeur",
+  no_host: "aucun hébergeur choisi",
+  no_repository: "aucun dépôt lié",
+  deploying: "déploiement déjà en cours",
 };
 
 const FIELDS: Record<string, string> = {
@@ -102,6 +116,13 @@ function describeProject(action: string, detail: Record<string, unknown>, target
   if (action === "project.trash") return "projet mis à la corbeille";
   if (action === "project.restore") return "projet restauré";
   if (action === "project.purge") return "projet effacé pour de bon";
+  if (action === "project.expire") return "projet effacé après son délai dans la corbeille";
+  const host = HOSTS.find(({ id }) => id === detail.host)?.name ?? "l'hébergeur";
+  if (action === "project.deploy") return `déploiement de ${detail.service}`;
+  if (action === "project.stop") return `arrêt de ${detail.service}`;
+  if (action === "project.resume") return `relance de ${detail.service}`;
+  if (action === "project.host") return `hébergeur choisi : ${host}`;
+  if (action === "project.host.leave") return `projet retiré de ${host}`;
   return action;
 }
 

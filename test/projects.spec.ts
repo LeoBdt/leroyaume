@@ -64,7 +64,9 @@ describe("création", () => {
     const seen = (await list(other)).find((entry) => entry.id === project.id);
     expect(seen).toMatchObject({ name: "Forge", role: null });
     expect(seen).not.toHaveProperty("repository");
-    expect(seen?.services).toEqual([{ id: project.services[0]?.id, name: "api", kind: "api", subdomain: "forge" }]);
+    expect(seen?.services).toEqual([
+      { id: project.services[0]?.id, name: "api", kind: "api", subdomain: "forge", status: null, url: null },
+    ]);
     const details = await read(other, project.id);
     expect(details).toMatchObject({ team: [], activity: [] });
     expect(details.project).not.toHaveProperty("repository");

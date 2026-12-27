@@ -555,6 +555,9 @@ fieldset {
 .dot.bad {
   background: var(--bad);
 }
+.dot.info {
+  background: var(--blue);
+}
 .sr {
   position: absolute;
   width: 1px;
@@ -574,6 +577,20 @@ fieldset {
 .banner.bad {
   background: var(--bad-soft);
   color: var(--bad);
+}
+.banner.good {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.banner.denied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 13px;
+}
+.banner.denied ul {
+  padding-left: 21px;
 }
 
 /* Tableaux */
@@ -1194,6 +1211,18 @@ kbd {
   color: var(--soft);
   pointer-events: none;
 }
+.change {
+  max-width: 30vw;
+}
+.accounts + .hint {
+  margin-top: 8px;
+}
+.modal .others small {
+  display: none;
+}
+.modal .others .pill {
+  grid-column: -2;
+}
 .end-group {
   display: flex;
   flex-wrap: wrap;
@@ -1264,6 +1293,24 @@ kbd {
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+.log {
+  max-height: 55vh;
+  overflow: auto;
+  padding: 13px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  color: var(--ink-2);
+  font: 13px / 1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.log time {
+  color: var(--soft);
+}
+.log .bad {
+  color: var(--bad);
 }
 .days {
   display: flex;
@@ -2865,6 +2912,7 @@ select.inp {
 .status.ok,
 .status.bad,
 .banner.bad,
+.banner.good,
 .hint.bad[role="alert"] {
   animation: appear var(--motion);
 }

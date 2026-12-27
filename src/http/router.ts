@@ -1,10 +1,22 @@
 import { type ActivityQuery, listActivity } from "../core/audit";
 import { readAvatar } from "../core/avatars";
+import {
+  chooseHost,
+  deployService,
+  isLogSource,
+  leaveProjectHost,
+  parseHostChoice,
+  readDeployments,
+  readServiceLogs,
+  resumeService,
+  stopService,
+} from "../core/deployments";
 import { disconnectGithub, readGithub } from "../core/github";
 import { inspectRepository, readRepositoryIcon } from "../core/github-app";
 import { refreshGithub } from "../core/github-refresh";
 import { readHealth } from "../core/health";
 import { listHosts, unlinkHost } from "../core/host-accounts";
+import { repositoryPage } from "../core/hosting";
 import { isHostId } from "../core/hosts";
 import { MAX_ICON_BYTES, parseIcon, readIcon, removeIcon, setIcon } from "../core/icons";
 import { listMembers, type Member, parseMemberChange, updateMember } from "../core/members";
@@ -60,6 +72,15 @@ const STATUS: Record<RefusalCode, number> = {
   host_missing: 409,
   host_relink: 409,
   host_down: 502,
+  host_busy: 503,
+  host_refused: 409,
+  host_gone: 409,
+  host_repository: 409,
+  host_running: 409,
+  not_running: 409,
+  no_host: 409,
+  no_repository: 409,
+  deploying: 409,
   conflict: 409,
   too_many: 429,
 };
@@ -165,7 +186,7 @@ async function handleProjects(request: Request, env: Env, route: string, member:
     }
     if (rest === "/purge") {
       const { confirm } = ((await readJson(request)) ?? {}) as { confirm?: unknown };
-      return purgeProject(db, member, id, confirm).then(done);
+      return json(await purgeProject(db, hostAccess(env), member, id, confirm));
     }
   }
   if (rest === "/icon") {
@@ -183,7 +204,37 @@ async function handleProjects(request: Request, env: Env, route: string, member:
   }
   if (service && method === "DELETE") {
     const { confirm } = ((await readJson(request)) ?? {}) as { confirm?: unknown };
-    return json({ project: await removeService(db, member, id, service, confirm) });
+    return json(await removeService(db, hostAccess(env), member, id, service, confirm));
+  }
+  const [, deployed, action] = rest.match(/^\/services\/([0-9a-f]{16})\/(deploy|stop|resume|logs)$/) ?? [];
+  if (deployed && action === "deploy" && method === "POST") {
+    return deployService(db, hostAccess(env), founders(env), member, id, deployed).then(done);
+  }
+  if (deployed && action === "stop" && method === "POST") {
+    return stopService(db, hostAccess(env), member, id, deployed).then(done);
+  }
+  if (deployed && action === "resume" && method === "POST") {
+    return resumeService(db, hostAccess(env), member, id, deployed).then(done);
+  }
+  if (deployed && action === "logs" && method === "GET") {
+    const source = new URL(request.url).searchParams.get("source");
+    if (!isLogSource(source)) throw new Refusal("invalid");
+    // Chaque lecture appelle l'hébergeur.
+    if (!(await env.CHANGE_LIMIT.limit({ key: `logs:${member.id}` })).success) throw new Refusal("too_many");
+    return json({ lines: await readServiceLogs(db, hostAccess(env), member, id, deployed, source) });
+  }
+  if (rest === "/deployments" && method === "GET") {
+    // Au-delà, l'historique se lit encore, sans redemander à l'hébergeur.
+    const { success: live } = await env.CHANGE_LIMIT.limit({ key: `watch:${member.id}` });
+    return json(await readDeployments(db, hostAccess(env), member, id, live));
+  }
+  if (rest === "/host" && method === "PUT") {
+    const choice = parseHostChoice(await readJson(request));
+    return json({ project: await chooseHost(db, founders(env), member, id, choice) });
+  }
+  if (rest === "/host" && method === "DELETE") {
+    const { confirm } = ((await readJson(request)) ?? {}) as { confirm?: unknown };
+    return json(await leaveProjectHost(db, hostAccess(env), member, id, confirm));
   }
   const target = rest.match(/^\/team\/(\d{5,25})$/)?.[1];
   if (target && method === "PUT") {
@@ -229,6 +280,11 @@ async function handleHosts(request: Request, env: Env, route: string, member: Me
   if (route === "GET /api/hosts") return json({ hosts: await listHosts(env.DB, hostAccess(env), member) });
   const back = route.match(/^GET \/api\/([a-z]+)\/callback$/)?.[1];
   if (isHostId(back)) return finishHost(request, env, member, back);
+  const opened = route.match(/^GET \/api\/hosts\/([a-z]+)\/github$/)?.[1];
+  if (isHostId(opened)) {
+    const shared = new URL(request.url).searchParams.get("shared") === "true";
+    return redirect(await repositoryPage(env.DB, hostAccess(env), member, opened, shared), []);
+  }
   const host = route.match(/^[A-Z]+ \/api\/hosts\/([a-z]+)$/)?.[1];
   if (!isHostId(host)) return null;
   if (request.method === "POST") {

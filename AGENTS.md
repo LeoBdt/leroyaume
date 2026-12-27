@@ -13,7 +13,7 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
 1. **Un seul cœur, trois façades.** Toute capacité vit dans la couche de services. L'interface web,
    l'API HTTP et le serveur MCP n'en sont que des façades. Une action possible dans l'interface doit
    exister comme outil MCP, et inversement. Pas de logique métier dans une façade.
-2. **Hébergeurs en modules.** Chaque hébergeur implémente le même contrat (créer, déployer, lire l'état
+2. **Hébergeurs en modules.** Chaque hébergeur implémente le même contrat (créer, déployer, arrêter, lire l'état
    et les journaux, lister les noms des variables, rattacher un domaine, supprimer). Le cœur ne connaît aucun
    hébergeur par son nom. Ajouter un hébergeur = ajouter un module, sans toucher aux projets existants.
 3. **Les services externes sont appelés par leur API**, avec un jeton au périmètre minimal. Les serveurs
@@ -95,6 +95,14 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
   accès rendu dès la lecture finie : lire le code d'un seul dépôt, que la personne a prouvé pouvoir modifier, et
   actualiser la liste d'une personne, sans accès au code. Pour actualiser, GitHub confirme chaque droit, et le compte
   est reconnu à son identifiant, jamais à son nom, qui peut changer de main. En cas de doute, on repasse par GitHub.
+- Un projet se déploie avec l'application GitHub de son hébergeur, installée par le membre. Le site n'envoie jamais de code
+  et ne demande pas d'accès au code pour ça. C'est lui qui décide quand déployer : le déploiement automatique de
+  l'hébergeur est coupé.
+- Un projet tourne sur le compte de son propriétaire, même quand quelqu'un d'autre le déploie. Pour changer d'hébergeur ou
+  céder un projet qui tourne sur un compte personnel, il faut d'abord l'en retirer.
+- Effacer un projet le supprime d'abord chez son hébergeur. Si l'hébergeur est en panne, la fiche reste ; si le compte n'est
+  plus relié, la fiche part et le site dit ce qui reste à supprimer là-bas.
+- Les journaux d'un programme sont réservés à l'équipe, lus chez l'hébergeur et jamais gardés.
 - Céder un projet demande que la personne soit dans l'équipe et qu'elle ait encore de la place.
 
 ## Interface

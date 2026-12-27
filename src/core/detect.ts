@@ -14,7 +14,7 @@ export interface Detection {
 
 export interface Program {
   name: string;
-  /** Vide : la racine du dépôt. */
+  /** Vide : la racine du dépôt. C'est là que part la construction, même si le code du programme est plus loin. */
   folder: string;
   kind: Kind;
   stack: string[];
@@ -100,6 +100,7 @@ const SKIPPED = /(^|\/)(node_modules|vendor|docs?|tests?|examples?|fixtures|temp
 const SAFE_PATH = /^[\w./-]{1,100}$/;
 const MAX_DEPTH = 5;
 const MAX_FILES = 16;
+const MAX_DOCKERFILES = 5;
 /** Une interface servie par son propre serveur : c'est un site, mais il doit rester allumé. */
 const INTERFACE = /^(react-dom|vue|svelte|preact|solid-js)$/;
 /** Dossiers dont le nom dit ce qu'ils contiennent, quand aucun fichier ne le dit. */
@@ -120,12 +121,17 @@ const usable = (path: string) =>
   depth(path) <= MAX_DEPTH && !SKIPPED.test(path) && SAFE_PATH.test(path) && !path.includes("..");
 const nearest = (a: string, b: string) => depth(a) - depth(b) || a.localeCompare(b);
 
-/** Les fichiers à lire : ceux qui listent des dépendances ou des conteneurs, les plus proches de la racine d'abord. */
+/** Les fichiers à lire : ceux qui listent des dépendances ou des conteneurs, les plus proches de la racine d'abord. Un
+ * Dockerfile rangé dans un dossier se lit aussi, pour savoir d'où il se construit. */
 export function manifestsIn(paths: readonly string[]): string[] {
   const readable = paths.filter(usable).sort(nearest);
   const compose = readable.filter((path) => COMPOSE.test(fileOf(path))).slice(0, 1);
   const manifests = readable.filter((path) => MANIFESTS.has(fileOf(path)));
-  return [...manifests.slice(0, MAX_FILES - compose.length), ...compose];
+  const dockerfiles = readable
+    .filter((path) => fileOf(path).toLowerCase() === "dockerfile" && folderOf(path) !== "")
+    .slice(0, MAX_DOCKERFILES);
+  const others = [...dockerfiles, ...compose];
+  return [...manifests.slice(0, MAX_FILES - others.length), ...others];
 }
 
 interface Package {
@@ -265,6 +271,28 @@ function readCompose(path: string, content: string): Container[] {
     });
 }
 
+/**
+ * Un Dockerfile rangé dans un dossier se construit parfois depuis la racine, pour prendre du code partagé. On le voit à
+ * ce qu'il copie : un fichier absent de son dossier, mais présent à la racine.
+ */
+function startsAtRoot(content: string, folder: string, paths: readonly string[]): boolean {
+  const exists = (path: string) => paths.some((other) => other === path || other.startsWith(`${path}/`));
+  return content
+    .replace(/\\\r?\n/g, " ")
+    .split(/\r?\n/)
+    .filter((line) => /^\s*(COPY|ADD)\s/i.test(line) && !/\s--from=/i.test(line))
+    .flatMap((line) =>
+      line
+        .trim()
+        .split(/[\s,[\]"]+/)
+        .slice(1)
+        .filter((word) => word && !word.startsWith("--"))
+        .slice(0, -1),
+    )
+    .map((source) => source.replace(/^\.?\//, "").replace(/\/$/, ""))
+    .some((source) => source !== "" && source !== "." && !exists(`${folder}/${source}`) && exists(source));
+}
+
 /** `paths` : tous les fichiers du dépôt. `contents` : ceux de `manifestsIn`. */
 export function detect(paths: readonly string[], contents: Readonly<Record<string, string>>): Detection {
   const all = new Set(paths);
@@ -290,7 +318,7 @@ export function detect(paths: readonly string[], contents: Readonly<Record<strin
   for (const path of manifests) {
     const content = contents[path];
     const folder = folderOf(path);
-    if (content === undefined || COMPOSE.test(fileOf(path)) || taken(folder)) continue;
+    if (content === undefined || !MANIFESTS.has(fileOf(path)) || taken(folder)) continue;
     const builds = fileOf(path) === "package.json" && typeof readPackage(content, folder).scripts.build === "string";
     for (const { part, ...found } of split(folder, recognize(path, content, all, monorepo), clean)) {
       add(folder, part ?? (fileOf(folder) || found.kind), found, builds ? `${manager} run build` : null);
@@ -329,6 +357,13 @@ export function detect(paths: readonly string[], contents: Readonly<Record<strin
     const kind = guessKind(name);
     if (known) known.build = dockerfile;
     else if (kind) add(folder ?? "", name, { kind, stack: [], alwaysOn: true }, dockerfile);
+  }
+
+  for (const program of programs) {
+    const { build, folder } = program;
+    if (!build || !folder || !dockerfiles.includes(build)) continue;
+    const declared = containers.find(({ dockerfile, folder: context }) => dockerfile === build && context === "");
+    if (declared || startsAtRoot(contents[build] ?? "", folderOf(build), paths)) program.folder = "";
   }
 
   const kinds = new Set(programs.map(({ kind }) => kind));

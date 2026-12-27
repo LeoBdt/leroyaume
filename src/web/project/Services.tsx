@@ -18,6 +18,7 @@ import { ServiceRow } from "../services/ServiceRow";
 import { suggestSubdomain } from "../subdomain";
 import { CardHead, Confirm, Icon, Pill } from "../ui";
 import type { Context } from "./context";
+import { usePower } from "./deploying";
 
 type RowProps = Context & {
   open: boolean;
@@ -47,10 +48,10 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
   };
   const remove = async () => {
     setAsking(null);
-    const removed = await act(
-      () => removeService(project.id, service.id, service.name),
-      `${service.name} n'est plus dans le projet`,
-    );
+    const removed = await act(async () => {
+      const { left } = await removeService(project.id, service.id, service.name);
+      return left && "Retiré du site. Le compte n'est plus relié : supprime ce service aussi chez l'hébergeur.";
+    }, `${service.name} n'est plus dans le projet`);
     // Sur téléphone, l'écran du service retiré rend la place à la liste.
     if (removed && phone) onToggle();
   };
@@ -68,6 +69,7 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
     onService(service.id);
     navigate(`/projets/${project.id}/journaux`);
   };
+  const power = usePower(project, [service]);
   const removable = !(busy || !manage || project.services.length === 1);
   return (
     <>
@@ -81,9 +83,9 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
         can={{ edit: edit && !busy, manage: manage && !busy }}
         tags={
           <>
-            {!phone && <StatusPill project={project} />}
+            {!phone && <StatusPill project={{ host: project.host, services: [service] }} />}
             {dirty && !open && <Pill tone="info">Non enregistré</Pill>}
-            {phone && <StatusDot project={project} />}
+            {phone && <StatusDot project={{ host: project.host, services: [service] }} />}
           </>
         }
       >
@@ -95,9 +97,9 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
                 <strong className="t">Journaux</strong>
                 <Icon name="chevron" />
               </button>
-              <button type="button" className="prow" disabled>
-                <Icon name="pause" />
-                <strong className="t">Arrêter</strong>
+              <button type="button" className="prow" disabled={!power.able} onClick={power.act}>
+                <Icon name={power.icon} />
+                <strong className="t">{power.label}</strong>
               </button>
               <button type="button" className="prow danger" disabled={!removable} onClick={() => setAsking("remove")}>
                 <Icon name="trash" />
@@ -114,9 +116,9 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
                 <Icon name="term" />
                 Journaux
               </button>
-              <button type="button" className="btn" disabled>
-                <Icon name="pause" />
-                Arrêter
+              <button type="button" className="btn" disabled={!power.able} onClick={power.act}>
+                <Icon name={power.icon} />
+                {power.label}
               </button>
               <button type="button" className="btn danger" disabled={!removable} onClick={() => setAsking("remove")}>
                 <Icon name="trash" />
@@ -148,6 +150,7 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
           <p>
             Ses réglages sont effacés{address && ` et ${address} redevient disponible`}. Les autres services et ton
             dépôt ne changent pas.
+            {(service.status || service.url) && " Il est aussi supprimé chez l'hébergeur, avec ses variables."}
           </p>
         </Confirm>
       )}

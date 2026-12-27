@@ -10,12 +10,13 @@ import {
 } from "./api";
 import { arrive, lastKnown, refresh } from "./cache";
 import { deploymentOf, STATUSES } from "./deployment";
-import { addressOf, formatDate, mainService } from "./labels";
+import { addressOf, formatDate, mainService, reachedAt } from "./labels";
 import { KindTags, PrivateMark, PrivateTag, ProviderTag, StatusDot, StatusPill } from "./ProjectCard";
 import { ProjectMenu } from "./ProjectMenu";
 import { BottomBar, TopActions, TopIdentity, usePhone } from "./phone";
 import type { Context } from "./project/context";
 import { Domains } from "./project/Domains";
+import { DeniedBanner, DeployConfirm, DeployingContext, useDeploying } from "./project/deploying";
 import { DeployButton, Deployments, Logs, Variables } from "./project/Hosting";
 import { Overview } from "./project/Overview";
 import { Services } from "./project/Services";
@@ -39,13 +40,13 @@ import {
 export const PROJECT_TABS = {
   "": { label: "Aperçu", icon: "eye", View: Overview },
   services: { label: "Services", icon: "box", View: Services },
-  deploiements: { label: "Déploiements", icon: "up", View: Deployments, count: 0 },
+  deploiements: { label: "Déploiements", icon: "up", View: Deployments },
   journaux: { label: "Journaux", icon: "term", View: Logs, byService: true },
-  variables: { label: "Variables", icon: "key", View: Variables, count: 0, byService: true },
+  variables: { label: "Variables", icon: "key", View: Variables, byService: true },
   domaines: { label: "Domaines", icon: "globe", View: Domains, byService: true },
   equipe: { label: "Équipe", icon: "users", View: Team },
   reglages: { label: "Réglages", icon: "gear", View: Settings },
-} as const satisfies Record<string, { label: string; icon: IconName; View: unknown; count?: number; byService?: true }>;
+} as const satisfies Record<string, { label: string; icon: IconName; View: unknown; byService?: true }>;
 /** L'adresse de l'aperçu sur téléphone, où celle du projet montre la liste de ses pages. */
 export const OVERVIEW = "apercu";
 export type ProjectTab = keyof typeof PROJECT_TABS;
@@ -55,18 +56,18 @@ const TOAST_MS = 4000;
 
 /** Les actions du projet, les mêmes en haut de sa page et en bas de l'écran du téléphone. */
 function actionsOf(project: Project) {
-  const { kind, ...main } = mainService(project);
-  const address = addressOf(main);
+  const { kind, url, ...main } = mainService(project);
+  const address = url ?? addressOf(main);
   if (project.deletedAt !== null) return [];
   return [
-    kind === "site" && address && (
-      <button type="button" className="btn" disabled key="open">
+    kind === "site" && url && main.status === "ok" && (
+      <a className="btn" href={`https://${url}`} target="_blank" rel="noreferrer" key="open">
         <Icon name="ext" />
         Voir le site
-      </button>
+      </a>
     ),
     kind === "api" && address && <CopyButton key="copy" text={`https://${address}`} label="Copier l'adresse" />,
-    project.access.details && <DeployButton key="deploy" all={project.services.length > 1} />,
+    project.access.details && <DeployButton key="deploy" project={project} />,
   ].filter(Boolean);
 }
 
@@ -87,7 +88,7 @@ function Hero({ project }: { project: Project }) {
             <h1 className="trunc">{project.name}</h1>
             {project.private && <PrivateMark />}
           </span>
-          <p className="soft trunc">{addressOf(mainService(project)) ?? "sans adresse publique"}</p>
+          <p className="soft trunc">{reachedAt(mainService(project)) ?? "sans adresse publique"}</p>
         </div>
       </TopIdentity>
       {project.description && <p className="soft about">{project.description}</p>}
@@ -105,7 +106,6 @@ function Hub({ project, team }: { project: Project; team: number | undefined }) 
   const { status } = deploymentOf(project);
   const counts: Partial<Record<ProjectTab, number | undefined>> = {
     services: project.services.length,
-    variables: PROJECT_TABS.variables.count,
     domaines: project.services.filter(({ subdomain }) => subdomain).length,
     equipe: team,
   };
@@ -137,7 +137,7 @@ function Hub({ project, team }: { project: Project; team: number | undefined }) 
 
 function Header({ project }: { project: Project }) {
   const main = mainService(project);
-  const address = addressOf(main);
+  const address = reachedAt(main);
   const actions = actionsOf(project);
   return (
     <header className="head">
@@ -229,8 +229,9 @@ export function ProjectPage(props: {
     setBusy(true);
     setToast(null);
     try {
-      await action();
-      if (done) setToast({ bad: false, text: done });
+      const warning = await action();
+      if (typeof warning === "string") setToast({ bad: true, text: warning });
+      else if (done) setToast({ bad: false, text: done });
       await Promise.all([
         onChanged(),
         // Après une suppression ou un départ, le projet peut ne plus être visible : ce n'est pas une erreur.
@@ -247,6 +248,15 @@ export function ProjectPage(props: {
     }
   };
 
+  // La liste contient déjà la fiche : seules l'équipe et l'activité restent à lire.
+  const project = details?.project ?? projects.find((candidate) => candidate.id === id);
+  const deploying = useDeploying(
+    project,
+    () => Promise.all([load(), onChanged()]),
+    (text) => setToast({ bad: true, text }),
+    (text) => setToast({ bad: false, text }),
+  );
+
   if (failure instanceof ApiError && failure.status === 404) {
     return (
       <Notice page title="Ce projet est introuvable">
@@ -261,8 +271,6 @@ export function ProjectPage(props: {
       </Notice>
     );
   }
-  // La liste contient déjà la fiche : seules l'équipe et l'activité restent à lire.
-  const project = details?.project ?? projects.find((candidate) => candidate.id === id);
   if (!project) return <div aria-busy="true" />;
 
   const { settings } = project;
@@ -272,7 +280,7 @@ export function ProjectPage(props: {
   const service = project.services.find(({ id: known }) => known === chosen) ?? mainService(project);
 
   return (
-    <>
+    <DeployingContext value={deploying}>
       {!phone ? <Header project={project} /> : hub && <Hero project={project} />}
       {project.deletedAt !== null ? (
         <Notice title="Ce projet est dans la corbeille">
@@ -288,6 +296,7 @@ export function ProjectPage(props: {
         )
       ) : (
         <>
+          <DeniedBanner project={project} />
           {!project.access.edit && (
             <p className="banner flex">
               <Icon name="eye" />
@@ -304,7 +313,6 @@ export function ProjectPage(props: {
                   href: key ? `${base}/${key}` : base,
                   label: entry.label,
                   active: key === tab,
-                  ...("count" in entry && { count: entry.count }),
                   ...(key === "services" && { count: project.services.length }),
                 }))}
             />
@@ -339,7 +347,8 @@ export function ProjectPage(props: {
           )}
         </>
       )}
+      <DeployConfirm project={project} />
       <Toast message={toast} onClose={() => setToast(null)} />
-    </>
+    </DeployingContext>
   );
 }

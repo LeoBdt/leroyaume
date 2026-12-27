@@ -3,7 +3,14 @@ import type { accessOf, Kind } from "../src/core/project-rules";
 import type { Project } from "../src/web/api";
 import { type Filters, NO_FILTER, type Sort, selectProjects } from "../src/web/project-list";
 
-const service = (kind: Kind = "site", subdomain: string | null = null) => ({ id: kind, name: kind, kind, subdomain });
+const service = (kind: Kind = "site", subdomain: string | null = null) => ({
+  id: kind,
+  name: kind,
+  kind,
+  subdomain,
+  status: null,
+  url: null,
+});
 const project = (change: Partial<Project>): Project => ({
   id: "0000000000000001",
   name: "Projet",

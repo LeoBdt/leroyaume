@@ -1,3 +1,5 @@
+import type { HostAccess } from "./host-accounts";
+import { leaveService } from "./hosting";
 import type { Member } from "./members";
 import { MAX_SERVICES, runsAlwaysOn } from "./project-rules";
 import { apply, demand, load, type Project, purgeExpired } from "./projects";
@@ -60,11 +62,12 @@ export async function updateService(
 /** Retire un service et libère son adresse. Un projet en garde toujours au moins un. */
 export async function removeService(
   db: D1Database,
+  access: HostAccess,
   actor: Member,
   id: string,
   serviceId: string,
   confirmation: unknown,
-): Promise<Project> {
+): Promise<{ project: Project; left: boolean }> {
   const current = await load(db, actor, id);
   const known = current.project.services.find((service) => service.id === serviceId);
   const entry = { action: "project.service.remove", detail: { service: known?.name ?? serviceId } };
@@ -72,10 +75,11 @@ export async function removeService(
   const service = find(current.project, serviceId);
   if (current.project.services.length === 1) throw new Refusal("last_service");
   if (confirmation !== service.name) throw new Refusal("invalid");
+  const left = await leaveService(db, access, id, serviceId, actor.id);
   await apply(db, actor, current, entry, {}, (guard, applied) => [
     db
       .prepare(`DELETE FROM services WHERE id = ? AND project_id = ? AND ${applied}`)
       .bind(serviceId, id, id, guard.revision),
   ]);
-  return (await load(db, actor, id)).project;
+  return { project: (await load(db, actor, id)).project, left };
 }

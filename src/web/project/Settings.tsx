@@ -10,14 +10,15 @@ import {
   TRASH_DAYS,
 } from "../../core/project-rules";
 import { transferProject, trashProject, updateProject, updateService } from "../api";
-import { deploymentOf } from "../deployment";
+import { PROVIDERS } from "../deployment";
 import { addressOf, DOMAIN, KIND_LABELS } from "../labels";
-import { ProviderTag } from "../ProjectCard";
 import { RepositoryField } from "../Repository";
 import { Link, navigate } from "../router";
 import { Avatar, CardHead, Choice, Confirm, Field, Icon, Segments, Switch } from "../ui";
 import { type Context, NOUNS } from "./context";
 import { ReleaseAddress } from "./Domains";
+import { usePower } from "./deploying";
+import { HostCard } from "./HostCard";
 import { IconCard } from "./IconCard";
 
 function General({ details: { project }, settings, service, busy, act }: Context) {
@@ -186,7 +187,7 @@ function ServicesLink({ details: { project }, busy }: Context) {
 }
 
 function Automations({ details: { project }, settings, busy, act }: Context) {
-  const flag = (key: "autoDeploy" | "previews" | "announce", label: string, hint: string) => (
+  const flag = (key: "previews" | "announce", label: string, hint: string) => (
     <Switch
       label={label}
       hint={hint}
@@ -199,7 +200,6 @@ function Automations({ details: { project }, settings, busy, act }: Context) {
     <section className="card" aria-labelledby="automations-title">
       <CardHead id="automations-title" title="Automatismes" />
       <div className="stack">
-        {flag("autoDeploy", "Déployer à chaque push", `Tout push sur ${settings.branch} lance un déploiement.`)}
         {project.services.some(({ kind }) => kind === "site") &&
           flag("previews", "Aperçus de branches", "Chaque autre branche reçoit sa propre adresse temporaire.")}
         {flag("announce", "Annonces Discord", "Publie les mises en ligne et les échecs dans #projets.")}
@@ -265,6 +265,7 @@ function Owner({ details: { project, team }, busy, act }: Context) {
 
 function Danger({ details: { project }, service, busy, act }: Context) {
   const several = project.services.length > 1;
+  const power = usePower(project, project.services);
   const [asking, setAsking] = useState(false);
   const address = addressOf(service);
   const trash = async () => {
@@ -276,15 +277,23 @@ function Danger({ details: { project }, service, busy, act }: Context) {
       <CardHead id="danger-title" title="Zone sensible" />
       <div className="between">
         <div>
-          <strong>{several ? "Arrêter tous les services" : "Arrêter le service"}</strong>
+          <strong>
+            {power.label} {several ? "tous les services" : "le service"}
+          </strong>
           <p className="hint">
-            Coupe {several ? "tout le projet" : NOUNS[service.kind].the}, garde{" "}
-            {address && (several ? "les adresses et " : "l'adresse et ")}les réglages.
+            {power.off ? (
+              "Redéploie la dernière version."
+            ) : (
+              <>
+                Coupe {several ? "tout le projet" : NOUNS[service.kind].the}, garde{" "}
+                {address && (several ? "les adresses et " : "l'adresse et ")}les réglages.
+              </>
+            )}
           </p>
         </div>
-        <button type="button" className="btn" disabled>
-          <Icon name="pause" />
-          Arrêter
+        <button type="button" className="btn" disabled={busy || !power.able} onClick={power.act}>
+          <Icon name={power.icon} />
+          {power.label}
         </button>
       </div>
       <div className="between split">
@@ -317,6 +326,9 @@ function Danger({ details: { project }, service, busy, act }: Context) {
               (several
                 ? " Ses adresses restent bloquées pendant ce temps."
                 : ` ${address} reste bloquée pendant ce temps.`)}
+            {project.hosted &&
+              project.host &&
+              ` Il continue de tourner chez ${PROVIDERS[project.host.id]} jusqu'à ce qu'il soit effacé.`}
           </p>
         </Confirm>
       )}
@@ -327,7 +339,6 @@ function Danger({ details: { project }, service, busy, act }: Context) {
 export function Settings(context: Context) {
   const { details, settings, service, busy, act } = context;
   const { project } = details;
-  const { provider } = deploymentOf(project);
   return (
     <div className="cols">
       <div className="col">
@@ -348,16 +359,7 @@ export function Settings(context: Context) {
         <Automations {...context} />
       </div>
       <div className="col">
-        <section className="card" aria-labelledby="host-title">
-          <CardHead id="host-title" title="Hébergeur">
-            <ProviderTag provider={provider} />
-          </CardHead>
-          <p className="soft para">Le projet ne tourne encore nulle part.</p>
-          <button type="button" className="btn" disabled>
-            <Icon name="refresh" />
-            Choisir un hébergeur
-          </button>
-        </section>
+        <HostCard {...context} />
         <IconCard {...context} />
         <Owner {...context} />
         <section className="card" aria-labelledby="visibility-title">
