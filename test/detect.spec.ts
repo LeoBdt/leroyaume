@@ -133,6 +133,23 @@ describe("dépôt à plusieurs programmes", () => {
     ]);
   });
 
+  it("construit depuis la racine un Dockerfile qui prend du code partagé", () => {
+    const app = { "apps/web/package.json": json(["next"]) };
+    const shared = ["tsconfig.base.json", "packages/shared/index.ts", "apps/web/Dockerfile", "apps/web/src/page.tsx"];
+    const built = (dockerfile: string, more = {}) =>
+      found({ ...app, "apps/web/Dockerfile": dockerfile, ...more }, shared);
+    const root = ["web@. site apps/web/Dockerfile"];
+    const inside = ["web@apps/web site apps/web/Dockerfile"];
+    expect(built("COPY package.json tsconfig.base.json ./")).toEqual(root);
+    expect(built('COPY --chown=node:node ["packages/shared", "./shared"]')).toEqual(root);
+    expect(built("COPY package.json \\\n  packages/shared/ ./")).toEqual(root);
+    expect(built("COPY package.json package-lock.json* ./\nCOPY . .")).toEqual(inside);
+    expect(built("COPY --from=builder /packages/shared ./shared\nCOPY src /packages/shared")).toEqual(inside);
+    const compose = "services:\n  web:\n    build:\n      context: .\n      dockerfile: apps/web/Dockerfile";
+    expect(built("COPY . .", { "compose.yml": compose })).toEqual(root);
+    expect(manifestsIn(["Dockerfile", ...shared])).toEqual(["apps/web/Dockerfile"]);
+  });
+
   it("supporte un fichier compose malformé ou piégé", () => {
     for (const text of ["", "services:", "services: []", "services:\nbot:\n  build: .", "\t\n: :\n"]) {
       expect(found({ "compose.yml": text })).toEqual([]);

@@ -446,6 +446,7 @@ describe("construction", () => {
     expect(plan("web", "pnpm build")).toEqual(["web", null, "pnpm build"]);
     expect(plan("web", "web/Dockerfile")).toEqual(["web", "Dockerfile", null]);
     expect(plan("web", "docker/web.Dockerfile")).toEqual(["", "docker/web.Dockerfile", null]);
+    expect(plan("", "apps/web/Dockerfile")).toEqual(["", "apps/web/Dockerfile", null]);
     expect(plan("", "Dockerfile")).toEqual(["", "Dockerfile", null]);
     expect(plan("web", "docker build -f Dockerfile .")).toEqual(["web", null, "docker build -f Dockerfile ."]);
   });
