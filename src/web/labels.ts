@@ -82,6 +82,10 @@ const REASONS: Record<string, string> = {
   no_host: "aucun hébergeur choisi",
   no_repository: "aucun dépôt lié",
   deploying: "déploiement déjà en cours",
+  github_unavailable: "GitHub en panne",
+  ci_failed: "la CI a échoué",
+  ci_timeout: "la CI n'a pas fini en deux heures",
+  ci_closed: "CI illisible par le site",
 };
 
 const FIELDS: Record<string, string> = {
@@ -96,6 +100,8 @@ const FIELDS: Record<string, string> = {
   buildCommand: "build",
   alwaysOn: "fonctionnement en continu",
   autoDeploy: "déploiement à chaque push",
+  waitCi: "attente de la CI",
+  watch: "dossiers surveillés",
   previews: "aperçus de branches",
   announce: "annonces Discord",
 };
@@ -118,7 +124,11 @@ function describeProject(action: string, detail: Record<string, unknown>, target
   if (action === "project.purge") return "projet effacé pour de bon";
   if (action === "project.expire") return "projet effacé après son délai dans la corbeille";
   const host = HOSTS.find(({ id }) => id === detail.host)?.name ?? "l'hébergeur";
-  if (action === "project.deploy") return `déploiement de ${detail.service}`;
+  if (action === "project.deploy")
+    return detail.push
+      ? `déploiement automatique de ${detail.service} (${detail.push})`
+      : `déploiement de ${detail.service}`;
+  if (action === "project.push") return `push ${detail.commit} non déployé`;
   if (action === "project.stop") return `arrêt de ${detail.service}`;
   if (action === "project.resume") return `relance de ${detail.service}`;
   if (action === "project.variable.set") return `variable ${detail.variable} réglée pour ${detail.service}`;

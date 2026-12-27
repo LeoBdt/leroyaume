@@ -40,12 +40,24 @@ export interface Deployment {
   serviceId: string;
   serviceName: string;
   status: RunStatus;
-  /** `null` : lancé chez l'hébergeur, sans passer par le site. */
+  /** `null` : lancé par un push, ou chez l'hébergeur sans passer par le site. */
   actorName: string | null;
+  pushed: boolean;
   commit: string | null;
   message: string | null;
   createdAt: number;
   finishedAt: number | null;
+}
+
+/** Ce qu'un push attend, ou ce qui l'a bloqué : un refus du site, ou la CI. */
+export type PushReason = RefusalCode | "ci" | "ci_closed" | "ci_failed" | "ci_timeout";
+
+/** Un push que le site n'a pas encore déployé. */
+export interface Push {
+  commit: string;
+  state: "waiting" | "blocked";
+  reason: PushReason | null;
+  at: number;
 }
 
 interface ServiceRow {
@@ -139,33 +151,61 @@ export async function deployService(
   };
   await demand(db, project.access.manage, actor, id, entry);
   if (!known) throw new Refusal("not_found");
-  const { repository, settings } = project;
-  if (!repository || !settings) throw new Refusal("no_repository");
+  await launchService(db, access, founders, { id: actor.id, pushed: null }, project, known);
+  // Une personne vient de lancer la dernière version : ce qui bloquait le dernier push n'a plus à être dit.
+  await db.prepare("DELETE FROM pushes WHERE project_id = ? AND state = 'blocked'").bind(id).run();
+}
 
-  let outcome: { ok: true } | { ok: false; code: RefusalCode };
+/** Qui lance : une personne, ou un push au nom du propriétaire. `pushed` est alors le commit à mettre en ligne. */
+interface Launcher {
+  id: string;
+  pushed: string | null;
+}
+
+/** Lance un service et l'écrit au journal. Les droits de la personne sont déjà vérifiés, pas ceux du propriétaire. */
+export async function launchService(
+  db: D1Database,
+  access: HostAccess,
+  founders: readonly string[],
+  launcher: Launcher,
+  project: Project,
+  { id: serviceId, name }: { id: string; name: string },
+): Promise<void> {
+  const { id, repository, settings } = project;
+  if (!repository || !settings) throw new Refusal("no_repository");
+  let code: RefusalCode | null = null;
   try {
     const account = await accountOf(db, founders, project);
     await hold(db, id, account);
     try {
-      await publish(db, access, actor, project, serviceId, (service) => planOf(service, repository, settings.branch));
+      await publish(db, access, launcher, project, serviceId, (service) =>
+        planOf(service, repository, settings.branch),
+      );
     } finally {
       await release(db, id);
     }
-    outcome = { ok: true };
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
     // Disparu chez l'hébergeur : on l'oublie, et le prochain lancement recrée tout.
     if (error.code === "host_gone") await db.batch(forgetHosting(db, id));
-    outcome = { ok: false, code: error.code };
+    code = error.code;
   }
-  await auditStatement(db, {
-    ...entry,
-    actorId: actor.id,
-    projectId: id,
-    outcome: outcome.ok ? "ok" : "failed",
-    detail: { ...entry.detail, ...(!outcome.ok && { reason: outcome.code }) },
-  }).run();
-  if (!outcome.ok) throw new Refusal(outcome.code);
+  // Un push réessaie tout seul : l'attente n'est pas un échec à écrire chaque minute.
+  if (!code || !launcher.pushed) {
+    await auditStatement(db, {
+      action: "project.deploy",
+      actorId: launcher.id,
+      projectId: id,
+      outcome: code ? "failed" : "ok",
+      detail: {
+        service: name,
+        host: project.host?.id ?? null,
+        ...(launcher.pushed && { push: launcher.pushed.slice(0, 7) }),
+        ...(code && { reason: code }),
+      },
+    }).run();
+  }
+  if (code) throw new Refusal(code);
 }
 
 /** Le temps que l'hébergeur annonce une pause ou un réveil. */
@@ -297,7 +337,7 @@ export async function prepare(
 async function publish(
   db: D1Database,
   access: HostAccess,
-  actor: Member,
+  launcher: Launcher,
   project: Project,
   serviceId: string,
   plan: (service: ServiceRow) => Plan,
@@ -321,24 +361,34 @@ async function publish(
   const wanted = plan(service);
   const source = `${wanted.repository}#${wanted.branch}`;
 
-  await callHost(db, access, hosting, actor.id, async (module, token) => {
+  await callHost(db, access, hosting, launcher.id, async (module, token) => {
     const { place, hostId } = await prepare(db, module, token, project, service);
     await module.configure(token, place, hostId, wanted);
     if (service.subdomain && !service.host_url) {
       await note(db, service.id, "host_url", await module.expose(token, place, hostId));
     }
     let run: string | null = null;
-    if (service.host_source === source) run = await module.launch(token, place, hostId);
+    if (service.host_source === source) run = await module.launch(token, place, hostId, launcher.pushed);
     else {
       await module.connect(token, place, hostId, wanted);
       await note(db, service.id, "host_source", source);
     }
     await db
       .prepare(
-        `INSERT INTO deployments (id, project_id, service_id, external_id, status, actor_id, created_at)
-         VALUES (?, ?, ?, ?, 'waiting', ?, ?)`,
+        `INSERT INTO deployments (id, project_id, service_id, external_id, status, actor_id, commit_id, pushed, created_at)
+         VALUES (?, ?, ?, ?, 'waiting', ?, ?, ?, ?)`,
       )
-      .bind(newId(), project.id, service.id, run, actor.id, Date.now())
+      .bind(
+        newId(),
+        project.id,
+        service.id,
+        run,
+        launcher.pushed ? null : launcher.id,
+        // Sans identifiant, c'est l'hébergeur qui dira quel commit il a pris.
+        run ? launcher.pushed : null,
+        launcher.pushed ? 1 : 0,
+        Date.now(),
+      )
       .run();
   });
 }
@@ -435,7 +485,7 @@ export async function readDeployments(
   actor: Member,
   id: string,
   live = true,
-): Promise<{ deployments: Deployment[]; problem: RefusalCode | null }> {
+): Promise<{ deployments: Deployment[]; problem: RefusalCode | null; push: Push | null }> {
   const { project } = await load(db, actor, id);
   if (!project.access.details) throw new Refusal("forbidden");
   let problem: RefusalCode | null = null;
@@ -445,16 +495,24 @@ export async function readDeployments(
       problem = error.code;
     });
   }
-  const { results } = await db
-    .prepare(
-      `SELECT d.id, d.service_id AS serviceId, s.name AS serviceName, d.status, m.display_name AS actorName,
+  const [{ results }, push] = await Promise.all([
+    db
+      .prepare(
+        `SELECT d.id, d.service_id AS serviceId, s.name AS serviceName, d.status, m.display_name AS actorName, d.pushed,
          d.commit_id AS "commit", d.commit_message AS message, d.created_at AS createdAt, d.finished_at AS finishedAt
        FROM deployments d JOIN services s ON s.id = d.service_id LEFT JOIN members m ON m.id = d.actor_id
        WHERE d.project_id = ? ORDER BY d.created_at DESC, d.rowid DESC LIMIT ${SHOWN}`,
-    )
-    .bind(id)
-    .all<Deployment>();
-  return { deployments: results, problem };
+      )
+      .bind(id)
+      .all<Omit<Deployment, "pushed"> & { pushed: number }>(),
+    project.settings?.autoDeploy
+      ? db
+          .prepare(`SELECT commit_id AS "commit", state, reason, pushed_at AS at FROM pushes WHERE project_id = ?`)
+          .bind(id)
+          .first<Push>()
+      : null,
+  ]);
+  return { deployments: results.map((row) => ({ ...row, pushed: row.pushed === 1 })), problem, push };
 }
 
 export const isLogSource = (value: unknown): value is LogSource => value === "build" || value === "run";

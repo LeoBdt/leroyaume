@@ -221,6 +221,7 @@ describe("réglages de déploiement", () => {
     expect(site.settings).toEqual({
       branch: "main",
       autoDeploy: true,
+      waitCi: true,
       previews: true,
       announce: true,
     });

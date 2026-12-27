@@ -1,4 +1,5 @@
 import { authorizeUrl, connectGithub, type GithubApp } from "../core/github";
+import type { GithubKey } from "../core/github-app";
 import type { Member } from "../core/members";
 import { Refusal } from "../core/refusal";
 import { randomToken } from "../core/sessions";
@@ -10,6 +11,11 @@ const CONNECT_SECONDS = 10 * 60;
 const githubApp = (env: Env): GithubApp => ({
   clientId: env.GITHUB_CLIENT_ID,
   clientSecret: env.GITHUB_CLIENT_SECRET,
+});
+
+export const githubKey = (env: Env): GithubKey => ({
+  clientId: env.GITHUB_CLIENT_ID,
+  privateKey: env.GITHUB_PRIVATE_KEY,
 });
 
 const redirectUri = (request: Request): string => `${new URL(request.url).origin}/api/github/callback`;

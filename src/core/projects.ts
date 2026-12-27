@@ -32,7 +32,10 @@ import {
 /** Comment le projet se met en ligne, pour tous ses services. */
 export interface ProjectSettings {
   branch: string;
+  /** Déploie à chaque push sur la branche. */
   autoDeploy: boolean;
+  /** Attend que GitHub Actions réussisse avant de déployer un push. */
+  waitCi: boolean;
   previews: boolean;
   announce: boolean;
 }
@@ -109,6 +112,7 @@ interface Row {
   deleted_at: number | null;
   branch: string;
   auto_deploy: number;
+  wait_ci: number;
   previews: number;
   announce: number;
   team_role: TeamRole | null;
@@ -165,6 +169,7 @@ function toProject(row: Row, viewer: Member): Project {
       settings: {
         branch: row.branch,
         autoDeploy: row.auto_deploy === 1,
+        waitCi: row.wait_ci === 1,
         previews: row.previews === 1,
         announce: row.announce === 1,
       },
@@ -227,6 +232,7 @@ const COLUMNS: Record<keyof ProjectInput, string> = {
   private: "private",
   branch: "branch",
   autoDeploy: "auto_deploy",
+  waitCi: "wait_ci",
   previews: "previews",
   announce: "announce",
 };
@@ -240,7 +246,7 @@ const toColumns = (change: Partial<ProjectInput>): Record<string, string | numbe
     ]),
   );
 
-const SWITCHES = ["private", "autoDeploy", "previews", "announce"] as const;
+const SWITCHES = ["private", "autoDeploy", "waitCi", "previews", "announce"] as const;
 const isSwitch = (key: string): key is (typeof SWITCHES)[number] => (SWITCHES as readonly string[]).includes(key);
 
 /** Vérifie la forme d'un projet, ou d'une partie de ses champs. Tout champ inconnu est refusé. */
@@ -287,6 +293,7 @@ export function parseProjectInput(input: unknown): NewProject {
     private: false,
     branch: "main",
     autoDeploy: true,
+    waitCi: true,
     previews: true,
     announce: true,
     ...rest,

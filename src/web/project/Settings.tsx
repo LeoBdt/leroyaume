@@ -4,6 +4,7 @@ import {
   cleanBranch,
   cleanFolder,
   cleanText,
+  cleanWatch,
   DESCRIPTION_MAX,
   KINDS,
   NAME_MAX,
@@ -14,6 +15,7 @@ import { PROVIDERS } from "../deployment";
 import { addressOf, DOMAIN, KIND_LABELS } from "../labels";
 import { RepositoryField } from "../Repository";
 import { Link, navigate } from "../router";
+import { WATCH_PROBLEM } from "../services/draft";
 import { Avatar, CardHead, Choice, Confirm, Field, Icon, Segments, Switch } from "../ui";
 import type { Context } from "./context";
 import { ReleaseAddress } from "./Domains";
@@ -29,6 +31,7 @@ function General({ details: { project }, settings, service, busy, act }: Context
     branch: settings.branch,
     folder: service.folder ?? "",
     buildCommand: service.buildCommand ?? "",
+    watch: service.watch ?? "",
   };
   const [draft, setDraft] = useState(initial);
   const { edit, manage } = project.access;
@@ -40,6 +43,7 @@ function General({ details: { project }, settings, service, busy, act }: Context
     branch: cleanBranch(draft.branch),
     folder: cleanFolder(draft.folder),
     buildCommand: draft.buildCommand.trim() ? cleanText(draft.buildCommand, 1, BUILD_COMMAND_MAX) : null,
+    watch: cleanWatch(draft.watch),
   };
   const problems = {
     name: cleaned.name === null && `Entre 2 et ${NAME_MAX} caractères.`,
@@ -48,6 +52,7 @@ function General({ details: { project }, settings, service, busy, act }: Context
     branch: cleaned.branch === null && "Ce n'est pas un nom de branche.",
     folder: cleaned.folder === null && "Ce n'est pas un dossier du dépôt.",
     buildCommand: Boolean(draft.buildCommand.trim()) && !cleaned.buildCommand && "Une seule ligne.",
+    watch: cleaned.watch === null && WATCH_PROBLEM,
   };
   const changed = Object.fromEntries(
     Object.entries(cleaned).filter(
@@ -76,10 +81,11 @@ function General({ details: { project }, settings, service, busy, act }: Context
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!dirty || !valid) return;
-    const { folder, buildCommand, ...card } = changed;
+    const { folder, buildCommand, watch, ...card } = changed;
     const program = {
       ...(typeof folder === "string" && { folder }),
       ...(buildCommand !== undefined && { buildCommand }),
+      ...(typeof watch === "string" && { watch }),
     };
     act(async () => {
       if (Object.keys(card).length > 0) await updateProject(project.id, card);
@@ -110,6 +116,25 @@ function General({ details: { project }, settings, service, busy, act }: Context
             ...code,
             placeholder: "détecté automatiquement",
           })}
+        {single && (
+          <Field
+            label="Dossiers surveillés"
+            hint="Un push qui n'y touche pas ne redéploie pas."
+            error={problems.watch || null}
+          >
+            {(field) => (
+              <input
+                {...field}
+                {...code}
+                autoComplete="off"
+                placeholder="tout le dépôt"
+                value={draft.watch}
+                disabled={busy || !manage}
+                onChange={(event) => setDraft({ ...draft, watch: event.target.value })}
+              />
+            )}
+          </Field>
+        )}
         <div>
           <button type="submit" className="btn pri" disabled={busy || !edit || !dirty || !valid}>
             Enregistrer
@@ -186,12 +211,12 @@ function ServicesLink({ details: { project }, busy }: Context) {
 }
 
 function Automations({ details: { project }, settings, busy, act }: Context) {
-  const flag = (key: "previews" | "announce", label: string, hint: string) => (
+  const flag = (key: "autoDeploy" | "waitCi" | "previews" | "announce", label: string, hint: string, off = false) => (
     <Switch
       label={label}
       hint={hint}
       checked={settings[key]}
-      disabled={busy || !project.access.manage}
+      disabled={busy || off || !project.access.manage}
       onChange={(on) => act(() => updateProject(project.id, { [key]: on }), `${label} : ${on ? "oui" : "non"}`)}
     />
   );
@@ -199,6 +224,13 @@ function Automations({ details: { project }, settings, busy, act }: Context) {
     <section className="card" aria-labelledby="automations-title">
       <CardHead id="automations-title" title="Automatismes" />
       <div className="stack">
+        {flag("autoDeploy", "Déployer à chaque push", `Seulement sur la branche ${settings.branch}.`)}
+        {flag(
+          "waitCi",
+          "Attendre la CI",
+          "Déploie quand GitHub Actions a réussi. Sans CI, le déploiement part tout de suite.",
+          !settings.autoDeploy,
+        )}
         {project.services.some(({ kind }) => kind === "site") &&
           flag("previews", "Aperçus de branches", "Chaque autre branche reçoit sa propre adresse temporaire.")}
         {flag("announce", "Annonces Discord", "Publie les mises en ligne et les échecs dans #projets.")}
@@ -328,6 +360,7 @@ export function Settings(context: Context) {
             settings.branch,
             service.folder,
             service.buildCommand,
+            service.watch,
           ])}
           {...context}
         />

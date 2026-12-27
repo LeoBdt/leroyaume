@@ -8,7 +8,7 @@ const FACTS: [string, string][] = [
   ["Reçu de Discord", "Ton identifiant, ton pseudo, ton nom affiché, ta photo et ta présence sur le serveur."],
   [
     "Reçu de GitHub, si tu le relies",
-    "Ton identifiant, ton pseudo et la liste des dépôts choisis. L'accès est rendu aussitôt la liste lue.",
+    "Ton identifiant, ton pseudo et la liste des dépôts choisis. L'accès est rendu aussitôt la liste lue. À chaque push sur un projet, GitHub prévient le site, qui garde l'identifiant et le titre du commit déployé.",
   ],
   [
     "Reçu de ton hébergeur, si tu le relies",

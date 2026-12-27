@@ -76,6 +76,7 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
       <ServiceRow
         draft={draft}
         problems={problems}
+        watching
         open={open}
         hidden={hidden}
         onToggle={onToggle}

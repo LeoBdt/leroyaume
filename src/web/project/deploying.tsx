@@ -4,7 +4,9 @@ import {
   type Deployment,
   deployService,
   fetchDeployments,
+  messageOf,
   type Project,
+  type Push,
   repositoryPage,
   resumeService,
   stopService,
@@ -48,6 +50,8 @@ export interface Deploying {
   denied: Denied | null;
   /** `null` : pas encore lu. */
   history: Deployment[] | null;
+  /** Le dernier push, s'il n'est pas encore déployé. */
+  push: Push | null;
   /** Pourquoi l'état n'a pas pu être relu chez l'hébergeur. */
   problem: string | null;
   /** Lance ces services, ou tous. Demande d'abord confirmation si l'un d'eux a déjà été déployé. */
@@ -275,9 +279,10 @@ export function useDeploying(
         if (moved) latest.current.reload().catch(() => {});
       }
       const active = next?.deployments.filter(({ status }) => isActive(status)) ?? [];
-      const since = Date.now() - Math.max(0, ...active.map(({ createdAt }) => createdAt));
+      const coming = next?.push?.state === "waiting" ? next.push.at : 0;
+      const since = Date.now() - Math.max(coming, ...active.map(({ createdAt }) => createdAt));
       clearTimeout(timer);
-      timer = setTimeout(look, watchPause(active.length > 0, since));
+      timer = setTimeout(look, watchPause(active.length > 0 || coming > 0, since));
     };
     look();
     document.addEventListener("visibilitychange", look);
@@ -293,6 +298,7 @@ export function useDeploying(
     denied,
     history: read?.deployments ?? (deployed ? null : []),
     problem: read?.problem ?? null,
+    push: read?.push ?? null,
     start,
     stop: askStop,
     resume,
@@ -334,6 +340,47 @@ export function DeployConfirm({ project }: { project: Project }) {
           : "Les fichiers enregistrés hors d'un volume seront perdus."}
       </p>
     </Confirm>
+  );
+}
+
+/** Le dernier push : ce qu'il attend, ou pourquoi il n'est pas déployé. */
+export function PushBanner({ project }: { project: Project }) {
+  const { push } = useDeployingContext();
+  if (!push) return null;
+  const { commit, state, reason } = push;
+  const name = commit.slice(0, 7);
+  const ci = reason === "ci" || reason === "ci_failed" || reason === "ci_timeout";
+  const text =
+    reason === "ci_closed"
+      ? "le site n'a pas encore le droit de lire la CI de ce dépôt."
+      : state === "blocked"
+        ? `pas déployé. ${reason === "ci_failed" ? "La CI a échoué." : reason === "ci_timeout" ? "La CI n'a pas fini en deux heures." : messageOf(reason ?? "")}`
+        : reason === "ci"
+          ? "attend la fin de la CI."
+          : "sera déployé dans un instant.";
+  return (
+    <div className={state === "blocked" ? "banner bad between wrap" : "banner between wrap"} role="status">
+      <span>
+        Push <span className="mono">{name}</span> : {text}
+      </span>
+      {ci && (
+        <a
+          className="btn"
+          href={`https://github.com/${project.repository}/commit/${commit}/checks`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <Icon name="ext" />
+          Voir la CI
+        </a>
+      )}
+      {reason === "ci_closed" && (
+        <a className="btn" href="https://github.com/settings/installations" target="_blank" rel="noreferrer">
+          <Icon name="ext" />
+          Autoriser sur GitHub
+        </a>
+      )}
+    </div>
   );
 }
 

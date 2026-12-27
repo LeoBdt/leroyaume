@@ -254,20 +254,19 @@ export const railway: HostModule = {
       `mutation ($input: ServiceInstanceAutoDeployUpdateInput!) {
         serviceInstanceAutoDeployUpdate(input: $input) { enabled }
       }`,
-      {
-        input: { projectId: place.project, environmentId: place.environment, serviceId: service, enabled: false },
-      },
+      { input: { ...target(place, service), enabled: false } },
     );
   },
 
-  async launch(access, place, service) {
+  async launch(access, place, service, commit) {
     const { serviceInstanceDeployV2: id } = await ask<{ serviceInstanceDeployV2: string }>(
       access,
       "launch",
-      `mutation ($service: String!, $environment: String!) {
-        serviceInstanceDeployV2(serviceId: $service, environmentId: $environment)
+      `mutation ($service: String!, $environment: String!, $commit: String, $auto: ServiceInstanceAutoDeployUpdateInput!) {
+        serviceInstanceAutoDeployUpdate(input: $auto) { enabled }
+        serviceInstanceDeployV2(serviceId: $service, environmentId: $environment, commitSha: $commit)
       }`,
-      { service, environment: place.environment },
+      { service, environment: place.environment, commit, auto: { ...target(place, service), enabled: false } },
     );
     return id;
   },

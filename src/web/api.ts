@@ -1,5 +1,5 @@
 import type { Activity } from "../core/audit";
-import type { Deployment } from "../core/deployments";
+import type { Deployment, Push } from "../core/deployments";
 import type { GithubAccount, Repository } from "../core/github";
 import type { Inspection as Detection } from "../core/github-app";
 import type { Host } from "../core/host-accounts";
@@ -22,6 +22,7 @@ export type {
   Project,
   ProjectDetails,
   ProjectInput,
+  Push,
   Repository,
   Service,
   ServiceInput,
@@ -206,7 +207,7 @@ export const setVariable = (id: string, service: string, name: string, value: st
 export const removeVariable = (id: string, service: string, name: string) =>
   send("DELETE", variablesOf(id, service), { name });
 export const fetchDeployments = (id: string) =>
-  request<{ deployments: Deployment[]; problem: string | null }>(`/api/projects/${id}/deployments`);
+  request<{ deployments: Deployment[]; problem: string | null; push: Push | null }>(`/api/projects/${id}/deployments`);
 export const fetchLogs = (id: string, service: string, source: LogSource) =>
   request<{ lines: LogLine[] }>(`/api/projects/${id}/services/${service}/logs?source=${source}`).then(
     ({ lines }) => lines,

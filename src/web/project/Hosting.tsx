@@ -65,8 +65,8 @@ function RunPill({ run }: { run: Deployment }) {
   const { tone, name } = RUNS[run.status];
   return <Pill tone={tone}>{current && run.status === "removed" ? "Arrêté" : name}</Pill>;
 }
-const byWhom = ({ actorName }: Deployment, project: Project) =>
-  actorName ?? (project.host ? PROVIDERS[project.host.id] : "—");
+const byWhom = ({ actorName, pushed }: Deployment, project: Project) =>
+  actorName ?? (pushed ? "Push" : null) ?? (project.host ? PROVIDERS[project.host.id] : "—");
 const change = ({ message, commit, status }: Deployment) =>
   message ?? (commit ? "Sans message" : isActive(status) ? "En attente de l'hébergeur" : "—");
 

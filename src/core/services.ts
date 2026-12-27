@@ -3,6 +3,7 @@ import {
   BUILD_COMMAND_MAX,
   cleanFolder,
   cleanText,
+  cleanWatch,
   isKind,
   type Kind,
   MAX_SERVICES,
@@ -21,6 +22,8 @@ export interface ServiceInput {
   folder: string;
   /** Commande de build ou chemin d'un Dockerfile. `null` : détecté automatiquement. */
   buildCommand: string | null;
+  /** Dossiers dont un changement redéploie le service. Vide : tout le dépôt. */
+  watch: string;
   alwaysOn: boolean;
 }
 
@@ -32,7 +35,7 @@ export type Service = {
   /** Son adresse chez l'hébergeur. */
   url: string | null;
 } & Pick<ServiceInput, "name" | "kind" | "subdomain"> &
-  Partial<Pick<ServiceInput, "folder" | "buildCommand" | "alwaysOn">>;
+  Partial<Pick<ServiceInput, "folder" | "buildCommand" | "watch" | "alwaysOn">>;
 
 type Column = string | number | null;
 
@@ -42,6 +45,7 @@ const COLUMNS: Record<keyof ServiceInput, string> = {
   subdomain: "subdomain",
   folder: "folder",
   buildCommand: "build_command",
+  watch: "watch",
   alwaysOn: "always_on",
 };
 
@@ -56,7 +60,7 @@ export const toServiceColumns = (change: Partial<ServiceInput>): [column: string
 
 /** Les services d'un projet `p`, dans l'ordre, sous forme de texte JSON. */
 export const SELECT_SERVICES = `(SELECT json_group_array(json_object('id', s.id, 'name', s.name, 'kind', s.kind,
-    'subdomain', s.subdomain, 'folder', s.folder, 'buildCommand', s.build_command, 'alwaysOn', s.always_on,
+    'subdomain', s.subdomain, 'folder', s.folder, 'buildCommand', s.build_command, 'watch', s.watch, 'alwaysOn', s.always_on,
     'url', s.host_url, 'status', (SELECT d.status FROM deployments d WHERE d.service_id = s.id
       ORDER BY d.created_at DESC, d.rowid DESC LIMIT 1))
     ORDER BY s.position) FROM services s WHERE s.project_id = p.id)`;
@@ -64,15 +68,17 @@ export const SELECT_SERVICES = `(SELECT json_group_array(json_object('id', s.id,
 export function readServices(stored: string, details: boolean): [Service, ...Service[]] {
   const rows = JSON.parse(stored) as (Omit<ServiceInput, "alwaysOn"> &
     Pick<Service, "id" | "status" | "url"> & { alwaysOn: number })[];
-  const [first, ...others] = rows.map(({ id, name, kind, subdomain, folder, buildCommand, alwaysOn, status, url }) => ({
-    id,
-    name,
-    kind,
-    subdomain,
-    status,
-    url,
-    ...(details && { folder, buildCommand, alwaysOn: alwaysOn === 1 }),
-  }));
+  const [first, ...others] = rows.map(
+    ({ id, name, kind, subdomain, folder, buildCommand, watch, alwaysOn, status, url }) => ({
+      id,
+      name,
+      kind,
+      subdomain,
+      status,
+      url,
+      ...(details && { folder, buildCommand, watch, alwaysOn: alwaysOn === 1 }),
+    }),
+  );
   if (!first) throw new Error("project_without_service");
   return [first, ...others];
 }
@@ -95,6 +101,10 @@ function parseField(key: string, value: unknown): Partial<ServiceInput> {
     const folder = cleanFolder(value);
     if (folder !== null) return { folder };
   }
+  if (key === "watch") {
+    const watch = cleanWatch(value);
+    if (watch !== null) return { watch };
+  }
   throw new Refusal("invalid");
 }
 
@@ -109,7 +119,16 @@ export function parseServiceChange(input: unknown): Partial<ServiceInput> {
 export function parseServiceInput(input: unknown): ServiceInput {
   const { kind, name, ...rest } = parseServiceChange(input);
   if (kind === undefined || name === undefined) throw new Refusal("invalid");
-  return { name, kind, subdomain: null, folder: "", buildCommand: null, alwaysOn: runsAlwaysOn(kind), ...rest };
+  return {
+    name,
+    kind,
+    subdomain: null,
+    folder: "",
+    buildCommand: null,
+    watch: "",
+    alwaysOn: runsAlwaysOn(kind),
+    ...rest,
+  };
 }
 
 export function parseServices(input: unknown): ServiceInput[] {

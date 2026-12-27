@@ -26,6 +26,7 @@ Pour essayer les connexions Discord et GitHub en local, crée un fichier `.env` 
 | `DISCORD_GUILD_ID`      | L'identifiant du serveur dont il faut être membre.                |
 | `GITHUB_CLIENT_SECRET`  | Le secret de l'application GitHub.                                |
 | `GITHUB_PRIVATE_KEY`    | La clé privée de l'application, au format PKCS#8, en base64.      |
+| `GITHUB_WEBHOOK_SECRET` | Signe les annonces de push envoyées par GitHub.                   |
 | `RAILWAY_CLIENT_SECRET` | Le secret de l'application Railway.                               |
 | `HOST_TOKENS_KEY`       | 32 octets en base64, qui chiffrent les accès aux hébergeurs.      |
 | `FOUNDER_IDS`           | Les identifiants Discord des fondateurs, séparés par une virgule. |
@@ -64,24 +65,25 @@ partent. Il bloque l'envoi si l'un d'eux contient un motif de secret ou une vale
 
 Ce que couvrent les tests :
 
-| Fichier                       | Sujet                                                                                                |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `test/worker.spec.ts`         | État du site, en-têtes de sécurité, HTTPS, refus des autres origines, journal d'audit.               |
-| `test/auth.spec.ts`           | Connexion Discord (simulé), refus, pannes, durée et fermeture des sessions.                          |
-| `test/rights.spec.ts`         | Rôles, réglage des droits, suspension, demandes simultanées, protection des modifications.           |
-| `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.                |
-| `test/github.spec.ts`         | Liaison GitHub (simulé), actualisation sans GitHub, pannes, jeton révoqué, jamais gardé.             |
-| `test/hosts.spec.ts`          | Comptes d'hébergeur (simulés) : liaison, chiffrement, accès renouvelé, compte d'un projet.           |
-| `test/deployments.spec.ts`    | Déploiements (hébergeur simulé) : lancement, droits, arrêt, suivi, journaux, variables, suppression. |
-| `test/attempts.spec.ts`       | Essais au retour de GitHub, et rythme du suivi d'un déploiement.                                     |
-| `test/detect.spec.ts`         | Type deviné d'après les fichiers, accès limité à un dépôt et rendu.                                  |
-| `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site, et le commit ne suit la version qu'ailleurs.                |
-| `test/preview.spec.ts`        | Aperçu de lien et icône dans les deux environnements, sans rien dire d'un projet.                    |
-| `test/phone.spec.ts`          | Plein écran depuis l'écran d'accueil, avec l'icône de l'environnement.                               |
-| `test/freshness.spec.ts`      | Un onglet resté ouvert repère qu'une autre version est en ligne.                                     |
-| `test/moves.spec.ts`          | Sens du glissement entre deux écrans : aller, retour, onglets, étapes, redirections.                 |
-| `test/node/check-secrets.mjs` | Le détecteur reconnaît chaque type de secret, et bloque un vrai `git push`.                          |
-| `test/node/deploy.mjs`        | La mise en ligne n'ouvre jamais une version cassée et remet la précédente en cas d'échec.            |
+| Fichier                       | Sujet                                                                                                       |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `test/worker.spec.ts`         | État du site, en-têtes de sécurité, HTTPS, refus des autres origines, journal d'audit.                      |
+| `test/auth.spec.ts`           | Connexion Discord (simulé), refus, pannes, durée et fermeture des sessions.                                 |
+| `test/rights.spec.ts`         | Rôles, réglage des droits, suspension, demandes simultanées, protection des modifications.                  |
+| `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.                       |
+| `test/github.spec.ts`         | Liaison GitHub (simulé), actualisation sans GitHub, pannes, jeton révoqué, jamais gardé.                    |
+| `test/hosts.spec.ts`          | Comptes d'hébergeur (simulés) : liaison, chiffrement, accès renouvelé, compte d'un projet.                  |
+| `test/deployments.spec.ts`    | Déploiements (hébergeur simulé) : lancement, droits, arrêt, suivi, journaux, variables, suppression.        |
+| `test/pushes.spec.ts`         | Déploiement à chaque push (GitHub et hébergeur simulés) : signature, attente de la CI, dossiers surveillés. |
+| `test/attempts.spec.ts`       | Essais au retour de GitHub, et rythme du suivi d'un déploiement.                                            |
+| `test/detect.spec.ts`         | Type deviné d'après les fichiers, accès limité à un dépôt et rendu.                                         |
+| `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site, et le commit ne suit la version qu'ailleurs.                       |
+| `test/preview.spec.ts`        | Aperçu de lien et icône dans les deux environnements, sans rien dire d'un projet.                           |
+| `test/phone.spec.ts`          | Plein écran depuis l'écran d'accueil, avec l'icône de l'environnement.                                      |
+| `test/freshness.spec.ts`      | Un onglet resté ouvert repère qu'une autre version est en ligne.                                            |
+| `test/moves.spec.ts`          | Sens du glissement entre deux écrans : aller, retour, onglets, étapes, redirections.                        |
+| `test/node/check-secrets.mjs` | Le détecteur reconnaît chaque type de secret, et bloque un vrai `git push`.                                 |
+| `test/node/deploy.mjs`        | La mise en ligne n'ouvre jamais une version cassée et remet la précédente en cas d'échec.                   |
 
 ## Connexion et droits
 
@@ -125,6 +127,24 @@ quoi autoriser, et réessaie quand la personne revient (`src/web/project/attempt
 L'état se relit chez l'hébergeur quand quelqu'un regarde, et une réponse sert à tout le monde. Une tâche lancée chaque
 minute (`triggers` dans `cloudflare.config.ts`) suit les déploiements que personne ne regarde, et retire de l'hébergeur
 les projets dont le délai dans la corbeille est passé, avant de les effacer.
+
+### À chaque push
+
+GitHub prévient le site sur `/api/github/webhook`. L'application GitHub doit pour cela être abonnée à `push` et
+`check_suite`, et avoir le droit de lire le code et les contrôles (Checks). Le site relit la branche et sa CI, puis lance
+le dernier commit (`src/core/pushes.ts`, `src/core/github-push.ts`). Chaque minute, il reprend ce qui attend encore :
+une annonce perdue, un hébergeur occupé.
+
+Trois réglages, qui valent pour tous les hébergeurs :
+
+| Réglage                | Effet                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------ |
+| Déployer à chaque push | Seulement sur la branche du projet.                                                        |
+| Attendre la CI         | Un échec bloque, un workflow sauté non, et l'attente s'arrête après deux heures.           |
+| Dossiers surveillés    | Par service : un push qui n'y touche pas ne le redéploie pas. Vide : tout le dépôt compte. |
+
+Une application GitHub n'a qu'une adresse d'annonce : elle mène à la production. En préproduction, les pushs ne
+déclenchent rien.
 
 ### Variables
 

@@ -24,6 +24,8 @@ export function ServiceRow(props: {
   can?: { edit: boolean; manage: boolean };
   /** Case à cocher, pour choisir les services à mettre en ligne. */
   check?: { on: boolean; onChange: (on: boolean) => void };
+  /** Le service existe déjà : ce qui le redéploie se règle aussi. */
+  watching?: boolean;
   tags?: ReactNode;
   children?: ReactNode;
 }) {
@@ -114,6 +116,24 @@ export function ServiceRow(props: {
       )}
     </Field>
   );
+  const watch = props.watching && (
+    <Field
+      label="Dossiers surveillés"
+      hint="Un push qui n'y touche pas ne redéploie pas ce service."
+      error={problems.watch}
+    >
+      {(field) => (
+        <input
+          {...field}
+          {...code}
+          placeholder="tout le dépôt"
+          value={draft.watch}
+          disabled={!can.manage}
+          onChange={(event) => onChange({ watch: event.target.value })}
+        />
+      )}
+    </Field>
+  );
   const address = draft.reachable ? `${draft.subdomain || "…"}.${DOMAIN}` : "sans adresse";
   const wrong = !open && check?.on !== false && hasProblem(problems) && <Pill tone="bad">À corriger</Pill>;
   const checkbox = check && (
@@ -138,6 +158,7 @@ export function ServiceRow(props: {
           <div className="prow">{name}</div>
           <div className="prow">{folder}</div>
           <div className="prow">{build}</div>
+          {watch && <div className="prow">{watch}</div>}
         </div>
         {props.children}
       </li>
@@ -193,6 +214,7 @@ export function ServiceRow(props: {
           {folder}
           {build}
         </div>
+        {watch}
         {props.children}
       </Fold>
     </li>
