@@ -34,6 +34,7 @@ function fakeRailway() {
       commit?: string;
       message?: string;
     }[],
+    variables: new Map<string, { service: string; name: string; value: string }>(),
     logs: [] as { timestamp: string; severity: string; message: string }[],
     count: (operation: string) => sent.filter(({ query }) => query.includes(`${operation}(`)).length,
     last: (operation: string) => sent.findLast(({ query }) => query.includes(`${operation}(`)),
@@ -95,6 +96,24 @@ function fakeRailway() {
           },
         ]),
       );
+    }
+    if (query.includes("variableUpsert(")) {
+      const { serviceId = "", name = "", value = "" } = input;
+      railway.variables.set(`${serviceId}/${name}`, { service: serviceId, name, value });
+      return { variableUpsert: true };
+    }
+    if (query.includes("variableDelete(")) {
+      railway.variables.delete(`${input.serviceId}/${input.name}`);
+      return { variableDelete: true };
+    }
+    if (query.includes("variables(")) {
+      // Railway y ajoute les siennes.
+      const services = new Set([...railway.variables.values()].map(({ service }) => service));
+      const own = [...services].map((service) => ({ service, name: "RAILWAY_TOKEN" }));
+      const edges = [...railway.variables.values(), ...own].map(({ service, name }) => ({
+        node: { name, serviceId: service, updatedAt: "2026-01-02T03:04:05.000Z" },
+      }));
+      return { environment: { variables: { edges } } };
     }
     if (query.includes("Logs(")) return { lines: railway.logs };
     return { done: true, input };
@@ -354,6 +373,122 @@ describe("arrêter un service", () => {
   });
 });
 
+describe("variables d'environnement", () => {
+  const SECRET = 'valeur-tres-secrete "42"\nseconde ligne';
+  const path = ({ id, services }: Made, index = 0) => `/${id}/services/${services[index]?.id}/variables`;
+  const set = (who: Person, project: Made, name: string, value: unknown = SECRET, index = 0) =>
+    send(who, "PUT", path(project, index), { name, value });
+  const names = async (who: Person, project: Made, index = 0) => {
+    const { variables } = (await (await who.get(`/api/projects${path(project, index)}`)).json()) as {
+      variables: { name: string }[];
+    };
+    return variables.map(({ name }) => name);
+  };
+
+  it("en règle une avant le premier déploiement, sans rien lancer, et le déploiement reprend le même service", async () => {
+    const project = await create(owner);
+    expect(await names(owner, project)).toEqual([]);
+    expect(railway.sent).toHaveLength(0);
+    expect((await set(owner, project, "CLE_API")).status).toBe(200);
+    expect(railway.last("variableUpsert")?.variables.input).toMatchObject({
+      name: "CLE_API",
+      value: SECRET,
+      skipDeploys: true,
+    });
+    expect(railway.runs).toHaveLength(0);
+    expect((await deploy(owner, project)).status).toBe(200);
+    expect(railway.count("projectCreate") + railway.count("serviceCreate")).toBe(2);
+    expect((await set(owner, project, "CLE_API", "autre")).status).toBe(200);
+    expect(await names(owner, project)).toEqual(["CLE_API"]);
+    const before = Date.now();
+    expect((await send(owner, "DELETE", path(project), { name: "CLE_API" })).status).toBe(200);
+    // Partie de chez l'hébergeur, elle compte encore comme un changement à déployer.
+    const left = (await (await owner.get(`/api/projects${path(project)}`)).json()) as { changedAt: number };
+    expect(left).toMatchObject({ variables: [] });
+    expect(left.changedAt).toBeGreaterThanOrEqual(before);
+  });
+
+  it("ne montre que celles du service, sans celles de l'hébergeur", async () => {
+    const project = await create(owner, {
+      services: [
+        { name: "site", kind: "site", subdomain: "deux-site" },
+        { name: "bot", kind: "bot" },
+      ],
+    });
+    await set(owner, project, "ZONE");
+    await set(owner, project, "ADRESSE");
+    await set(owner, project, "DU_BOT", SECRET, 1);
+    expect(await names(owner, project)).toEqual(["ADRESSE", "ZONE"]);
+    expect(await names(owner, project, 1)).toEqual(["DU_BOT"]);
+  });
+
+  it("ne garde ni ne rend jamais une valeur, même quand l'hébergeur échoue", async () => {
+    const said = ["error", "warn", "log", "info"].map((level) =>
+      vi.spyOn(console, level as "error").mockImplementation(() => {}),
+    );
+    const project = await create(owner);
+    const answers = [await set(owner, project, "CLE_API")];
+    railway.refuse = { variableUpsert: `Invalid value ${SECRET}` };
+    const failed = await set(owner, project, "CLE_API");
+    expect(failed.status).toBeGreaterThanOrEqual(400);
+    answers.push(failed);
+    railway.refuse = {};
+    for (const read of [path(project), `/${project.id}`, `/${project.id}/deployments`]) {
+      answers.push(await owner.get(`/api/projects${read}`));
+    }
+    const seen = await Promise.all(answers.map((answer) => answer.text()));
+    const { results: tables } = await env.DB.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
+    ).all<{ name: string }>();
+    for (const { name } of tables)
+      seen.push(JSON.stringify((await env.DB.prepare(`SELECT * FROM "${name}"`).all()).results));
+    seen.push(JSON.stringify(said.map(({ mock }) => mock.calls.map((line) => line.map(String)))));
+    expect(seen.join()).toContain("CLE_API");
+    expect(seen.join()).not.toContain("tres-secrete");
+    // Et le site ne demande jamais une réponse qui contiendrait des valeurs.
+    const asked = railway.sent.filter(({ query }) => query.includes("variables(")).map(({ query }) => query);
+    expect(asked.length).toBeGreaterThan(0);
+    for (const query of asked) expect(query).not.toMatch(/\bvalue\b|\brawValue\b/);
+  });
+
+  it("laisse l'équipe lire les noms, et seulement un Gérant les changer", async () => {
+    const [stranger, helper] = [await signIn(), await signIn()];
+    const project = await create(owner);
+    await set(owner, project, "CLE_API");
+    await send(owner, "PUT", `/${project.id}/team/${helper.id}`, { role: "contributeur" });
+    expect((await stranger.get(`/api/projects${path(project)}`)).status).toBe(403);
+    expect(await names(helper, project)).toEqual(["CLE_API"]);
+    const before = railway.sent.length;
+    for (const who of [stranger, helper]) {
+      expect((await set(who, project, "CLE_API")).status).toBe(403);
+      expect((await send(who, "DELETE", path(project), { name: "CLE_API" })).status).toBe(403);
+    }
+    expect(railway.sent).toHaveLength(before);
+    const { results } = await env.DB.prepare(
+      "SELECT outcome FROM audit_log WHERE project_id = ? AND action LIKE 'project.variable.%' ORDER BY id",
+    )
+      .bind(project.id)
+      .all<{ outcome: string }>();
+    expect(results.map(({ outcome }) => outcome)).toEqual(["ok", "refused", "refused", "refused", "refused"]);
+  });
+
+  it("refuse un nom réservé ou mal formé, et une valeur vide ou trop longue", async () => {
+    const project = await create(owner);
+    for (const name of ["", "1A", "A-B", "A B", "RAILWAY_TOKEN", "railway_x", "A".repeat(101)]) {
+      expect((await set(owner, project, name)).status).toBe(400);
+    }
+    for (const value of ["", 4, null, "a".repeat(8_001)]) {
+      expect((await set(owner, project, "CLE_API", value)).status).toBe(400);
+    }
+    const other = await create(owner, { repository: undefined, host: null });
+    expect(await errorOf(await set(owner, other, "CLE_API"))).toBe("no_host");
+    // Un service d'un autre projet.
+    const foreign = { ...project, services: other.services };
+    expect((await set(owner, foreign, "CLE_API")).status).toBe(404);
+    expect(railway.sent).toHaveLength(0);
+  });
+});
+
 describe("droits sur un déploiement", () => {
   it("exige une session, notre origine et le jeton anti-falsification", async () => {
     const project = await create(owner);
@@ -363,6 +498,8 @@ describe("droits sur un déploiement", () => {
       ["POST", `/services/${project.services[0]?.id}/deploy`],
       ["POST", `/services/${project.services[0]?.id}/stop`],
       ["POST", `/services/${project.services[0]?.id}/resume`],
+      ["PUT", `/services/${project.services[0]?.id}/variables`],
+      ["DELETE", `/services/${project.services[0]?.id}/variables`],
       ["PUT", "/host"],
       ["DELETE", "/host"],
     ] as const) {

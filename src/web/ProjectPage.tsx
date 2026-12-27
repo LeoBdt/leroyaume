@@ -17,11 +17,12 @@ import { BottomBar, TopActions, TopIdentity, usePhone } from "./phone";
 import type { Context } from "./project/context";
 import { Domains } from "./project/Domains";
 import { DeniedBanner, DeployConfirm, DeployingContext, useDeploying } from "./project/deploying";
-import { DeployButton, Deployments, Logs, Variables } from "./project/Hosting";
+import { Deployments, Logs, MainAction } from "./project/Hosting";
 import { Overview } from "./project/Overview";
 import { Services } from "./project/Services";
 import { Settings } from "./project/Settings";
 import { Team } from "./project/Team";
+import { Variables } from "./project/Variables";
 import { Link } from "./router";
 import {
   Avatar,
@@ -67,7 +68,7 @@ function actionsOf(project: Project) {
       </a>
     ),
     kind === "api" && address && <CopyButton key="copy" text={`https://${address}`} label="Copier l'adresse" />,
-    project.access.details && <DeployButton key="deploy" project={project} />,
+    project.access.details && <MainAction key="main" project={project} />,
   ].filter(Boolean);
 }
 
@@ -78,7 +79,7 @@ function Hero({ project }: { project: Project }) {
     <>
       {project.deletedAt === null && (
         <TopActions>
-          <ProjectMenu project={project} />
+          <ProjectMenu project={project} here />
         </TopActions>
       )}
       <TopIdentity>
@@ -159,7 +160,7 @@ function Header({ project }: { project: Project }) {
       {project.deletedAt === null && (
         <div className="acts flex">
           {actions}
-          <ProjectMenu project={project} />
+          <ProjectMenu project={project} here />
         </div>
       )}
     </header>

@@ -7,6 +7,7 @@ import {
   HostRefused,
   type LogLine,
   type LogSource,
+  type Place,
   type Plan,
   type Run,
   type RunStatus,
@@ -90,7 +91,7 @@ export function planOf(
 }
 
 /** Le compte qui doit faire tourner le projet, si son propriétaire a encore le droit de s'en servir. */
-async function accountOf(
+export async function accountOf(
   db: D1Database,
   founders: readonly string[],
   project: Project,
@@ -105,7 +106,7 @@ async function accountOf(
 }
 
 /** Réserve le projet le temps d'un lancement : deux clics ne créent pas deux fois la même chose. */
-async function hold(db: D1Database, projectId: string, account: Omit<Hosting, "place">): Promise<void> {
+export async function hold(db: D1Database, projectId: string, account: Omit<Hosting, "place">): Promise<void> {
   const now = Date.now();
   const held = await db
     .prepare(
@@ -148,7 +149,7 @@ export async function deployService(
     try {
       await publish(db, access, actor, project, serviceId, (service) => planOf(service, repository, settings.branch));
     } finally {
-      await db.prepare("UPDATE hostings SET busy_until = 0, checked_at = 0 WHERE project_id = ?").bind(id).run();
+      await release(db, id);
     }
     outcome = { ok: true };
   } catch (error) {
@@ -222,7 +223,7 @@ async function switchService(
     }
     throw error;
   } finally {
-    await db.prepare("UPDATE hostings SET busy_until = 0, checked_at = 0 WHERE project_id = ?").bind(id).run();
+    await release(db, id);
   }
 }
 
@@ -255,6 +256,44 @@ export const resumeService = (db: D1Database, access: HostAccess, actor: Member,
     return [last.id];
   });
 
+/** Libère le projet après un lancement. L'état sera relu à la prochaine visite. */
+export const release = (db: D1Database, projectId: string) =>
+  db.prepare("UPDATE hostings SET busy_until = 0, checked_at = 0 WHERE project_id = ?").bind(projectId).run();
+
+const note = (db: D1Database, serviceId: string, column: "host_id" | "host_source" | "host_url", value: string) =>
+  db.prepare(`UPDATE services SET ${column} = ? WHERE id = ?`).bind(value, serviceId).run();
+
+/**
+ * Le projet et le service chez l'hébergeur, créés s'ils manquent. Le projet doit être réservé. Chaque chose créée est
+ * notée aussitôt : une panne au milieu ne la fait ni perdre, ni créer deux fois.
+ */
+export async function prepare(
+  db: D1Database,
+  module: HostModule,
+  token: string,
+  project: Pick<Project, "id" | "name">,
+  service: { id: string; name: string },
+): Promise<{ place: Place; hostId: string }> {
+  const [hosting, row] = await Promise.all([
+    readHosting(db, project.id),
+    db.prepare("SELECT host_id FROM services WHERE id = ?").bind(service.id).first<{ host_id: string | null }>(),
+  ]);
+  let place = hosting?.place;
+  if (!place) {
+    place = await module.createPlace(token, project.name);
+    await db
+      .prepare("UPDATE hostings SET external_id = ?, environment = ? WHERE project_id = ?")
+      .bind(place.project, place.environment, project.id)
+      .run();
+  }
+  let hostId = row?.host_id;
+  if (!hostId) {
+    hostId = await module.createService(token, place, service.name);
+    await note(db, service.id, "host_id", hostId);
+  }
+  return { place, hostId };
+}
+
 async function publish(
   db: D1Database,
   access: HostAccess,
@@ -283,29 +322,16 @@ async function publish(
   const source = `${wanted.repository}#${wanted.branch}`;
 
   await callHost(db, access, hosting, actor.id, async (module, token) => {
-    // Chaque chose créée est notée aussitôt : une panne au milieu ne la fait ni perdre, ni créer deux fois.
-    let { place } = hosting;
-    if (!place) {
-      place = await module.createPlace(token, project.name);
-      await db
-        .prepare("UPDATE hostings SET external_id = ?, environment = ? WHERE project_id = ?")
-        .bind(place.project, place.environment, project.id)
-        .run();
-    }
-    const note = (column: "host_id" | "host_source" | "host_url", value: string) =>
-      db.prepare(`UPDATE services SET ${column} = ? WHERE id = ?`).bind(value, service.id).run();
-    let hostId = service.host_id;
-    if (!hostId) {
-      hostId = await module.createService(token, place, service.name);
-      await note("host_id", hostId);
-    }
+    const { place, hostId } = await prepare(db, module, token, project, service);
     await module.configure(token, place, hostId, wanted);
-    if (service.subdomain && !service.host_url) await note("host_url", await module.expose(token, place, hostId));
+    if (service.subdomain && !service.host_url) {
+      await note(db, service.id, "host_url", await module.expose(token, place, hostId));
+    }
     let run: string | null = null;
     if (service.host_source === source) run = await module.launch(token, place, hostId);
     else {
       await module.connect(token, place, hostId, wanted);
-      await note("host_source", source);
+      await note(db, service.id, "host_source", source);
     }
     await db
       .prepare(

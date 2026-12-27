@@ -582,6 +582,10 @@ fieldset {
   background: var(--ok-soft);
   color: var(--ok);
 }
+.banner.gold {
+  background: var(--gold-soft);
+  color: var(--gold-ink);
+}
 .banner.denied {
   display: flex;
   flex-wrap: wrap;
@@ -1776,6 +1780,9 @@ button.account:disabled {
 .risky .btn {
   flex: none;
 }
+td.end .end-group {
+  justify-content: flex-end;
+}
 .end-group.center {
   align-items: center;
 }
@@ -1885,6 +1892,13 @@ textarea.inp {
   resize: vertical;
   font: inherit;
   color: inherit;
+}
+textarea.inp.mono {
+  font-family: var(--mono);
+}
+/* Rien à lire par-dessus l'épaule, ni dans un partage d'écran. */
+textarea.masked {
+  -webkit-text-security: disc;
 }
 select.inp {
   font: inherit;

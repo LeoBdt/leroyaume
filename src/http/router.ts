@@ -41,6 +41,7 @@ import {
 import { Refusal, type RefusalCode } from "../core/refusal";
 import { parseServiceChange, parseServiceInput } from "../core/services";
 import { closeSession, readSession, type Session } from "../core/sessions";
+import { parseVariable, parseVariableName, readVariables, removeVariable, setVariable } from "../core/variables";
 import { finishLogin, founders, redirect, startLogin } from "./auth";
 import { clearCookie, readCookie, SESSION_COOKIE } from "./cookies";
 import { finishGithub, startGithub } from "./github";
@@ -222,6 +223,20 @@ async function handleProjects(request: Request, env: Env, route: string, member:
     // Chaque lecture appelle l'hébergeur.
     if (!(await env.CHANGE_LIMIT.limit({ key: `logs:${member.id}` })).success) throw new Refusal("too_many");
     return json({ lines: await readServiceLogs(db, hostAccess(env), member, id, deployed, source) });
+  }
+  const holder = rest.match(/^\/services\/([0-9a-f]{16})\/variables$/)?.[1];
+  if (holder && method === "GET") {
+    // Chaque lecture appelle l'hébergeur.
+    if (!(await env.CHANGE_LIMIT.limit({ key: `variables:${member.id}` })).success) throw new Refusal("too_many");
+    return json(await readVariables(db, hostAccess(env), member, id, holder));
+  }
+  if (holder && method === "PUT") {
+    const variable = parseVariable(await readJson(request));
+    return setVariable(db, hostAccess(env), founders(env), member, id, holder, variable).then(done);
+  }
+  if (holder && method === "DELETE") {
+    const name = parseVariableName(await readJson(request));
+    return removeVariable(db, hostAccess(env), member, id, holder, name).then(done);
   }
   if (rest === "/deployments" && method === "GET") {
     // Au-delà, l'historique se lit encore, sans redemander à l'hébergeur.

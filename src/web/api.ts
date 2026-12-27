@@ -9,6 +9,7 @@ import type { TeamRole } from "../core/project-rules";
 import type { HostChoice, NewProject, Project, ProjectDetails, ProjectInput, TeamMember } from "../core/projects";
 import type { RefusalCode } from "../core/refusal";
 import type { Service, ServiceInput } from "../core/services";
+import type { Variables } from "../core/variables";
 import { noteVersion } from "./freshness";
 
 export type {
@@ -198,6 +199,12 @@ export const stopService = (id: string, service: string) =>
   send("POST", `/api/projects/${id}/services/${service}/stop`);
 export const resumeService = (id: string, service: string) =>
   send("POST", `/api/projects/${id}/services/${service}/resume`);
+const variablesOf = (id: string, service: string) => `/api/projects/${id}/services/${service}/variables`;
+export const fetchVariables = (id: string, service: string) => request<Variables>(variablesOf(id, service));
+export const setVariable = (id: string, service: string, name: string, value: string) =>
+  send("PUT", variablesOf(id, service), { name, value });
+export const removeVariable = (id: string, service: string, name: string) =>
+  send("DELETE", variablesOf(id, service), { name });
 export const fetchDeployments = (id: string) =>
   request<{ deployments: Deployment[]; problem: string | null }>(`/api/projects/${id}/deployments`);
 export const fetchLogs = (id: string, service: string, source: LogSource) =>

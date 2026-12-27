@@ -70,6 +70,13 @@ export interface Run {
   paused: boolean;
 }
 
+/** Une variable d'environnement, sans sa valeur : aucun module ne la rend. */
+export interface Variable {
+  name: string;
+  /** Dernier changement. */
+  at: number;
+}
+
 export interface LogLine {
   at: number;
   text: string;
@@ -110,6 +117,10 @@ export interface HostModule {
   /** Les derniers déploiements de chaque service, en une seule demande. */
   readRuns(access: string, place: Place, services: readonly string[]): Promise<Map<string, Run[]>>;
   readLogs(access: string, run: string, source: LogSource): Promise<LogLine[]>;
+  readVariables(access: string, place: Place, service: string): Promise<Variable[]>;
+  /** Ajoute ou remplace, sans rien déployer. */
+  setVariable(access: string, place: Place, service: string, name: string, value: string): Promise<void>;
+  removeVariable(access: string, place: Place, service: string, name: string): Promise<void>;
   removeService(access: string, service: string): Promise<void>;
   removePlace(access: string, place: Place): Promise<void>;
 }

@@ -185,7 +185,7 @@ function Sheet({ details: { project }, settings, service }: Context) {
         <dt>Variables</dt>
         <dd>
           <Link className="link" href={`${page}/variables`}>
-            {project.hosted ? "Chez l'hébergeur" : "Aucune"}
+            Voir
           </Link>
         </dd>
       </dl>
@@ -197,6 +197,7 @@ function ServiceLine({ project, service }: { project: Project; service: Project[
   const { launching, start } = useDeployingContext();
   const power = usePower(project, [service]);
   const deployable = project.access.manage && project.host && project.repository && !launching;
+  const deploy = `${service.status === null ? "Déployer" : "Redéployer"} ${service.name}`;
   return (
     <li>
       <span className="t">
@@ -210,8 +211,8 @@ function ServiceLine({ project, service }: { project: Project; service: Project[
       <button
         type="button"
         className="btn sm"
-        aria-label={`Déployer ${service.name}`}
-        title={`Déployer ${service.name}`}
+        aria-label={deploy}
+        title={deploy}
         disabled={!deployable || isActive(service.status)}
         onClick={() => start([service.id])}
       >

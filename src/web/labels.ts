@@ -121,6 +121,8 @@ function describeProject(action: string, detail: Record<string, unknown>, target
   if (action === "project.deploy") return `déploiement de ${detail.service}`;
   if (action === "project.stop") return `arrêt de ${detail.service}`;
   if (action === "project.resume") return `relance de ${detail.service}`;
+  if (action === "project.variable.set") return `variable ${detail.variable} réglée pour ${detail.service}`;
+  if (action === "project.variable.remove") return `variable ${detail.variable} supprimée de ${detail.service}`;
   if (action === "project.host") return `hébergeur choisi : ${host}`;
   if (action === "project.host.leave") return `projet retiré de ${host}`;
   return action;

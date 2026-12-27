@@ -64,24 +64,24 @@ partent. Il bloque l'envoi si l'un d'eux contient un motif de secret ou une vale
 
 Ce que couvrent les tests :
 
-| Fichier                       | Sujet                                                                                            |
-| ----------------------------- | ------------------------------------------------------------------------------------------------ |
-| `test/worker.spec.ts`         | État du site, en-têtes de sécurité, HTTPS, refus des autres origines, journal d'audit.           |
-| `test/auth.spec.ts`           | Connexion Discord (simulé), refus, pannes, durée et fermeture des sessions.                      |
-| `test/rights.spec.ts`         | Rôles, réglage des droits, suspension, demandes simultanées, protection des modifications.       |
-| `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.            |
-| `test/github.spec.ts`         | Liaison GitHub (simulé), actualisation sans GitHub, pannes, jeton révoqué, jamais gardé.         |
-| `test/hosts.spec.ts`          | Comptes d'hébergeur (simulés) : liaison, chiffrement, accès renouvelé, compte d'un projet.       |
-| `test/deployments.spec.ts`    | Déploiements (hébergeur simulé) : lancement, refus, droits, arrêt, suivi, journaux, suppression. |
-| `test/attempts.spec.ts`       | Essais au retour de GitHub, et rythme du suivi d'un déploiement.                                 |
-| `test/detect.spec.ts`         | Type deviné d'après les fichiers, accès limité à un dépôt et rendu.                              |
-| `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site, et le commit ne suit la version qu'ailleurs.            |
-| `test/preview.spec.ts`        | Aperçu de lien et icône dans les deux environnements, sans rien dire d'un projet.                |
-| `test/phone.spec.ts`          | Plein écran depuis l'écran d'accueil, avec l'icône de l'environnement.                           |
-| `test/freshness.spec.ts`      | Un onglet resté ouvert repère qu'une autre version est en ligne.                                 |
-| `test/moves.spec.ts`          | Sens du glissement entre deux écrans : aller, retour, onglets, étapes, redirections.             |
-| `test/node/check-secrets.mjs` | Le détecteur reconnaît chaque type de secret, et bloque un vrai `git push`.                      |
-| `test/node/deploy.mjs`        | La mise en ligne n'ouvre jamais une version cassée et remet la précédente en cas d'échec.        |
+| Fichier                       | Sujet                                                                                                |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `test/worker.spec.ts`         | État du site, en-têtes de sécurité, HTTPS, refus des autres origines, journal d'audit.               |
+| `test/auth.spec.ts`           | Connexion Discord (simulé), refus, pannes, durée et fermeture des sessions.                          |
+| `test/rights.spec.ts`         | Rôles, réglage des droits, suspension, demandes simultanées, protection des modifications.           |
+| `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.                |
+| `test/github.spec.ts`         | Liaison GitHub (simulé), actualisation sans GitHub, pannes, jeton révoqué, jamais gardé.             |
+| `test/hosts.spec.ts`          | Comptes d'hébergeur (simulés) : liaison, chiffrement, accès renouvelé, compte d'un projet.           |
+| `test/deployments.spec.ts`    | Déploiements (hébergeur simulé) : lancement, droits, arrêt, suivi, journaux, variables, suppression. |
+| `test/attempts.spec.ts`       | Essais au retour de GitHub, et rythme du suivi d'un déploiement.                                     |
+| `test/detect.spec.ts`         | Type deviné d'après les fichiers, accès limité à un dépôt et rendu.                                  |
+| `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site, et le commit ne suit la version qu'ailleurs.                |
+| `test/preview.spec.ts`        | Aperçu de lien et icône dans les deux environnements, sans rien dire d'un projet.                    |
+| `test/phone.spec.ts`          | Plein écran depuis l'écran d'accueil, avec l'icône de l'environnement.                               |
+| `test/freshness.spec.ts`      | Un onglet resté ouvert repère qu'une autre version est en ligne.                                     |
+| `test/moves.spec.ts`          | Sens du glissement entre deux écrans : aller, retour, onglets, étapes, redirections.                 |
+| `test/node/check-secrets.mjs` | Le détecteur reconnaît chaque type de secret, et bloque un vrai `git push`.                          |
+| `test/node/deploy.mjs`        | La mise en ligne n'ouvre jamais une version cassée et remet la précédente en cas d'échec.            |
 
 ## Connexion et droits
 
@@ -125,6 +125,12 @@ quoi autoriser, et réessaie quand la personne revient (`src/web/project/attempt
 L'état se relit chez l'hébergeur quand quelqu'un regarde, et une réponse sert à tout le monde. Une tâche lancée chaque
 minute (`triggers` dans `cloudflare.config.ts`) suit les déploiements que personne ne regarde, et retire de l'hébergeur
 les projets dont le délai dans la corbeille est passé, avant de les effacer.
+
+### Variables
+
+Un Gérant règle les variables d'un service depuis le site, même avant le premier déploiement. La valeur est remise à
+l'hébergeur et oubliée ; seuls les noms sont relus (`src/core/variables.ts`). Un changement prend effet au déploiement
+suivant, que le site propose.
 
 ## Intégration continue
 
