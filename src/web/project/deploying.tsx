@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ApiError, type Deployment, deployService, fetchDeployments, type Project, repositoryPage } from "../api";
 import { isActive, PROVIDERS } from "../deployment";
-import { Icon } from "../ui";
+import { Confirm, Icon } from "../ui";
 import { insist, watchPause } from "./attempts";
 
 /** Lancer un déploiement et le suivre, depuis n'importe quel onglet du projet. */
@@ -28,8 +28,11 @@ export interface Deploying {
   history: Deployment[] | null;
   /** Pourquoi l'état n'a pas pu être relu chez l'hébergeur. */
   problem: string | null;
-  /** Lance ces services, ou tous. */
+  /** Lance ces services, ou tous. Demande d'abord confirmation si l'un d'eux a déjà été déployé. */
   start: (services?: string[]) => void;
+  /** Les services à redéployer, tant que la personne n'a pas confirmé. */
+  asking: string[] | null;
+  answer: (yes: boolean) => void;
   retry: () => void;
 }
 
@@ -44,20 +47,22 @@ export function useDeploying(
   project: Project | undefined,
   reload: () => Promise<unknown>,
   onFailure: (message: string) => void,
+  onGranted: () => void,
 ): Deploying {
   const [launching, setLaunching] = useState(false);
   const [denied, setDenied] = useState<Denied | null>(null);
   const [read, setRead] = useState<Awaited<ReturnType<typeof fetchDeployments>> | null>(null);
   const [round, setRound] = useState(0);
-  const latest = useRef({ project, reload, onFailure });
-  latest.current = { project, reload, onFailure };
+  const [asking, setAsking] = useState<string[] | null>(null);
+  const latest = useRef({ project, reload, onFailure, onGranted });
+  latest.current = { project, reload, onFailure, onGranted };
   const stop = useRef(() => {});
   const running = useRef(false);
   const id = project?.id;
 
   /** Lance les services l'un après l'autre. Renvoie ceux que l'hébergeur refuse faute d'accès au dépôt. */
   const launch = useCallback(
-    async (services: string[]): Promise<string[]> => {
+    async (services: string[], onFirst?: () => void): Promise<string[]> => {
       if (!id || running.current) return [];
       running.current = true;
       setLaunching(true);
@@ -65,6 +70,7 @@ export function useDeploying(
       for (const [index, service] of services.entries()) {
         try {
           await deployService(id, service);
+          if (index === 0) onFirst?.();
         } catch (error) {
           const code = error instanceof ApiError ? error.code : "";
           // Déjà en cours : les autres services, eux, attendent encore.
@@ -85,8 +91,8 @@ export function useDeploying(
     [id],
   );
 
-  const start = useCallback(
-    async (services = latest.current.project?.services.map((service) => service.id) ?? []) => {
+  const begin = useCallback(
+    async (services: string[]) => {
       stop.current();
       setDenied(null);
       const left = await launch(services);
@@ -94,6 +100,20 @@ export function useDeploying(
     },
     [launch],
   );
+
+  const start = useCallback(
+    (services?: string[]) => {
+      const all = latest.current.project?.services ?? [];
+      const chosen = services ?? all.map((service) => service.id);
+      if (all.some(({ id: service, status }) => status !== null && chosen.includes(service))) setAsking(chosen);
+      else begin(chosen);
+    },
+    [begin],
+  );
+  const answer = (yes: boolean) => {
+    setAsking(null);
+    if (yes && asking) begin(asking);
+  };
 
   const waiting = useRef(denied);
   waiting.current = denied;
@@ -105,7 +125,11 @@ export function useDeploying(
     stop.current = insist(
       async () => {
         if (running.current) return false;
-        services = await launch(services);
+        // Le premier service qui part prouve l'accès : inutile d'attendre les autres pour le dire.
+        services = await launch(services, () => {
+          setDenied(null);
+          latest.current.onGranted();
+        });
         setDenied(services.length > 0 ? { services, state: "trying" } : null);
         return services.length === 0;
       },
@@ -183,8 +207,31 @@ export function useDeploying(
     history: read?.deployments ?? (deployed ? null : []),
     problem: read?.problem ?? null,
     start,
+    asking,
+    answer,
     retry,
   };
+}
+
+/** Un redéploiement repart de zéro : ce que le programme a écrit sur son disque disparaît. */
+export function RedeployConfirm({ project }: { project: Project }) {
+  const { asking, answer } = useDeployingContext();
+  if (!asking || !project.host) return null;
+  const [only, ...others] = project.services.filter(({ id }) => asking.includes(id));
+  const name = project.services.length > 1 && others.length === 0 ? only?.name : project.name;
+  return (
+    <Confirm
+      title={`Redéployer ${name} ?`}
+      action="Redéployer"
+      onConfirm={() => answer(true)}
+      onClose={() => answer(false)}
+    >
+      <p>
+        Les fichiers écrits par le programme sont effacés, comme une base SQLite, sauf dans un volume{" "}
+        {PROVIDERS[project.host.id]}. Une base de données à part n'est pas touchée.
+      </p>
+    </Confirm>
+  );
 }
 
 /** L'hébergeur ne voit pas le dépôt : où l'ouvrir, et quoi vérifier si ça ne suffit pas. */
@@ -210,7 +257,11 @@ export function DeniedBanner({ project }: { project: Project }) {
             </li>
           </ul>
         ) : (
-          <p>{denied.state === "trying" ? "Vérification…" : "Dès que tu reviens de GitHub, le déploiement part."}</p>
+          <p>
+            {denied.state === "trying"
+              ? "Vérification de l'accès…"
+              : "Dès que tu reviens de GitHub, le déploiement part."}
+          </p>
         )}
       </div>
       <div className="flex wrap">

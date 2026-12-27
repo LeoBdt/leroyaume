@@ -16,7 +16,7 @@ import { ProjectMenu } from "./ProjectMenu";
 import { BottomBar, TopActions, TopIdentity, usePhone } from "./phone";
 import type { Context } from "./project/context";
 import { Domains } from "./project/Domains";
-import { DeniedBanner, DeployingContext, useDeploying } from "./project/deploying";
+import { DeniedBanner, DeployingContext, RedeployConfirm, useDeploying } from "./project/deploying";
 import { DeployButton, Deployments, Logs, Variables } from "./project/Hosting";
 import { Overview } from "./project/Overview";
 import { Services } from "./project/Services";
@@ -254,6 +254,7 @@ export function ProjectPage(props: {
     project,
     () => Promise.all([load(), onChanged()]),
     (text) => setToast({ bad: true, text }),
+    () => setToast({ bad: false, text: "Accès au dépôt confirmé. Le déploiement est lancé." }),
   );
 
   if (failure instanceof ApiError && failure.status === 404) {
@@ -346,6 +347,7 @@ export function ProjectPage(props: {
           )}
         </>
       )}
+      <RedeployConfirm project={project} />
       <Toast message={toast} onClose={() => setToast(null)} />
     </DeployingContext>
   );
