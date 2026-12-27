@@ -1,12 +1,12 @@
-import { updateProject } from "../api";
-import { canStop, deploymentOf, isActive } from "../deployment";
+import { type Project, updateProject } from "../api";
+import { deploymentOf, isActive } from "../deployment";
 import { addressOf, DOMAIN, formatDate, KIND_LABELS, reachedAt } from "../labels";
 import { ProviderTag, StatusPill } from "../ProjectCard";
 import { usePhone } from "../phone";
 import { Link } from "../router";
 import { AgentCard, Avatar, CardHead, Code, Empty, Icon, Tag } from "../ui";
 import type { Context } from "./context";
-import { useDeployingContext } from "./deploying";
+import { useDeployingContext, usePower } from "./deploying";
 import { LastDeployment } from "./Hosting";
 
 const DAYS = Array.from({ length: 30 }, (_, day) => `jour-${day + 1}`);
@@ -193,9 +193,45 @@ function Sheet({ details: { project }, settings, service }: Context) {
   );
 }
 
-function ServiceList({ details: { project } }: Context) {
-  const { launching, start, stop } = useDeployingContext();
+function ServiceLine({ project, service }: { project: Project; service: Project["services"][number] }) {
+  const { launching, start } = useDeployingContext();
+  const power = usePower(project, [service]);
   const deployable = project.access.manage && project.host && project.repository && !launching;
+  return (
+    <li>
+      <span className="t">
+        <span className="flex wrap">
+          <strong>{service.name}</strong>
+          <Tag>{KIND_LABELS[service.kind].name}</Tag>
+        </span>
+        <small>{reachedAt(service) ?? "sans adresse"}</small>
+      </span>
+      <StatusPill project={{ host: project.host, services: [service] }} />
+      <button
+        type="button"
+        className="btn sm"
+        aria-label={`Déployer ${service.name}`}
+        title={`Déployer ${service.name}`}
+        disabled={!deployable || isActive(service.status)}
+        onClick={() => start([service.id])}
+      >
+        <Icon name="up" />
+      </button>
+      <button
+        type="button"
+        className="btn sm"
+        aria-label={`${power.label} ${service.name}`}
+        title={`${power.label} ${service.name}`}
+        disabled={!power.able}
+        onClick={power.act}
+      >
+        <Icon name={power.icon} />
+      </button>
+    </li>
+  );
+}
+
+function ServiceList({ details: { project } }: Context) {
   const page = `/projets/${project.id}/services`;
   return (
     <section className="card" aria-labelledby="services-title">
@@ -207,49 +243,50 @@ function ServiceList({ details: { project } }: Context) {
       </CardHead>
       <ul className="rows">
         {project.services.map((service) => (
-          <li key={service.id}>
-            <span className="t">
-              <span className="flex wrap">
-                <strong>{service.name}</strong>
-                <Tag>{KIND_LABELS[service.kind].name}</Tag>
-              </span>
-              <small>{reachedAt(service) ?? "sans adresse"}</small>
-            </span>
-            <StatusPill project={{ host: project.host, services: [service] }} />
-            <button
-              type="button"
-              className="btn sm"
-              aria-label={`Déployer ${service.name}`}
-              title={`Déployer ${service.name}`}
-              disabled={!deployable || isActive(service.status)}
-              onClick={() => start([service.id])}
-            >
-              <Icon name="up" />
-            </button>
-            <button
-              type="button"
-              className="btn sm"
-              aria-label={`Arrêter ${service.name}`}
-              title={`Arrêter ${service.name}`}
-              disabled={!project.access.manage || launching || !canStop(service.status)}
-              onClick={() => stop([service.id])}
-            >
-              <Icon name="pause" />
-            </button>
-          </li>
+          <ServiceLine key={service.id} project={project} service={service} />
         ))}
       </ul>
     </section>
   );
 }
 
+function Health({ details: { project }, service }: Context) {
+  const several = project.services.length > 1;
+  const health = HEALTH[service.kind === "site" && !service.subdomain ? "bot" : service.kind];
+  return (
+    <section className="card" aria-labelledby="health-title">
+      <CardHead id="health-title" title="Santé">
+        <span className="flex">
+          <Tag>{several ? service.name : service.subdomain ? "test de l'adresse" : "état du processus"}</Tag>
+          <span className="hint">30 derniers jours</span>
+        </span>
+      </CardHead>
+      <div className="measures">
+        {health.measures.map((measure) => (
+          <div key={measure}>
+            <strong>—</strong>
+            <span className="hint">{measure}</span>
+          </div>
+        ))}
+      </div>
+      <div className="days" role="img" aria-label="Aucune mesure sur les 30 derniers jours">
+        {DAYS.map((day) => (
+          <i key={day} />
+        ))}
+      </div>
+      <p className="hint">Un carré par jour. {health.legend}</p>
+    </section>
+  );
+}
+
 export function Overview(context: Context) {
   const { project } = context.details;
-  const { service } = context;
   const phone = usePhone();
   const several = project.services.length > 1;
   const kinds = new Set(project.services.map(({ kind }) => kind));
-  const health = HEALTH[service.kind === "site" && !service.subdomain ? "bot" : service.kind];
+  const described = (["api", "bot"] as const)
+    .filter((kind) => kinds.has(kind))
+    .map((kind) => <Described key={kind} kind={kind} repository={project.repository} />);
   return (
     <div className="cols">
       <div className="col">
@@ -257,37 +294,12 @@ export function Overview(context: Context) {
         {phone && <Sheet {...context} />}
         {several && <ServiceList {...context} />}
         {kinds.has("site") && <Branches {...context} />}
-        {(["api", "bot"] as const)
-          .filter((kind) => kinds.has(kind))
-          .map((kind) => (
-            <Described key={kind} kind={kind} repository={project.repository} />
-          ))}
-        <section className="card" aria-labelledby="health-title">
-          <CardHead id="health-title" title="Santé">
-            <span className="flex">
-              {several && <Tag>{service.name}</Tag>}
-              <Tag>{service.subdomain ? "test de l'adresse" : "état du processus"}</Tag>
-              <span className="hint">30 derniers jours</span>
-            </span>
-          </CardHead>
-          <div className="measures">
-            {health.measures.map((measure) => (
-              <div key={measure}>
-                <strong>—</strong>
-                <span className="hint">{measure}</span>
-              </div>
-            ))}
-          </div>
-          <div className="days" role="img" aria-label="Aucune mesure sur les 30 derniers jours">
-            {DAYS.map((day) => (
-              <i key={day} />
-            ))}
-          </div>
-          <p className="hint">Un carré par jour. {health.legend}</p>
-        </section>
+        {described.length > 1 ? <div className="pair">{described}</div> : described}
+        {!several && <Health {...context} />}
       </div>
       <div className="col">
         {!phone && <Sheet {...context} />}
+        {several && <Health {...context} />}
         {kinds.has("api") && (
           <section className="card" aria-labelledby="used-title">
             <CardHead id="used-title" title="Utilisée par">

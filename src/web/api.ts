@@ -196,6 +196,8 @@ export const deployService = (id: string, service: string) =>
   send("POST", `/api/projects/${id}/services/${service}/deploy`);
 export const stopService = (id: string, service: string) =>
   send("POST", `/api/projects/${id}/services/${service}/stop`);
+export const resumeService = (id: string, service: string) =>
+  send("POST", `/api/projects/${id}/services/${service}/resume`);
 export const fetchDeployments = (id: string) =>
   request<{ deployments: Deployment[]; problem: string | null }>(`/api/projects/${id}/deployments`);
 export const fetchLogs = (id: string, service: string, source: LogSource) =>

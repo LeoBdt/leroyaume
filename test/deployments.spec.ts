@@ -26,7 +26,14 @@ function fakeRailway() {
     /** Message d'erreur à rendre, par opération. */
     refuse: {} as Record<string, string>,
     status: "BUILDING",
-    runs: [] as { id: string; service: string; status?: string; commit?: string; message?: string }[],
+    runs: [] as {
+      id: string;
+      service: string;
+      stopped?: boolean;
+      status?: string;
+      commit?: string;
+      message?: string;
+    }[],
     logs: [] as { timestamp: string; severity: string; message: string }[],
     count: (operation: string) => sent.filter(({ query }) => query.includes(`${operation}(`)).length,
     last: (operation: string) => sent.findLast(({ query }) => query.includes(`${operation}(`)),
@@ -60,6 +67,15 @@ function fakeRailway() {
       if (run) run.status = "REMOVING";
       return { deploymentRemove: true };
     }
+    for (const [operation, stopped] of [
+      ["deploymentStop", true],
+      ["deploymentRestart", false],
+    ] as const) {
+      if (!query.includes(`${operation}(`)) continue;
+      const run = railway.runs.find(({ id }) => id === variables.id);
+      if (run) run.stopped = stopped;
+      return { [operation]: true };
+    }
     if (query.includes("deployments(")) {
       return Object.fromEntries(
         Object.entries(variables as Record<string, { serviceId: string }>).map(([name, { serviceId }]) => [
@@ -67,10 +83,11 @@ function fakeRailway() {
           {
             edges: railway.runs
               .filter(({ service }) => service === serviceId)
-              .map(({ id, status, commit, message }) => ({
+              .map(({ id, status, commit, message, stopped = false }) => ({
                 node: {
                   id,
                   status: status ?? railway.status,
+                  deploymentStopped: stopped,
                   createdAt: new Date().toISOString(),
                   meta: { commitHash: commit, commitMessage: message },
                 },
@@ -271,7 +288,10 @@ describe("lancer un déploiement", () => {
 describe("arrêter un service", () => {
   const stop = (who: Person, { id, services }: Made) => send(who, "POST", `/${id}/services/${services[0]?.id}/stop`);
 
-  it("l'éteint en gardant son adresse, puis le rallume sans rien recréer", async () => {
+  const resume = (who: Person, { id, services }: Made) =>
+    send(who, "POST", `/${id}/services/${services[0]?.id}/resume`);
+
+  it("l'éteint, puis le rallume tel quel, sans rien reconstruire", async () => {
     const project = await create(owner);
     expect(await errorOf(await stop(owner, project))).toBe("not_running");
     await deploy(owner, project);
@@ -282,12 +302,29 @@ describe("arrêter un service", () => {
     expect((await stop(owner, project)).status).toBe(200);
     expect((await show(owner, project)).services[0]).toMatchObject({ status: "removed", url: before?.url });
     expect((await history(owner, project)).deployments).toMatchObject([{ status: "removed" }]);
-    expect((await deploy(owner, project)).status).toBe(200);
-    expect(railway.count("serviceCreate")).toBe(1);
+    expect((await resume(owner, project)).status).toBe(200);
+    expect((await history(owner, project)).deployments).toMatchObject([{ status: "ok" }]);
+    expect(railway.count("deploymentRemove") + railway.count("serviceInstanceDeployV2")).toBe(0);
     const { results } = await env.DB.prepare(
-      "SELECT outcome FROM audit_log WHERE action = 'project.stop' ORDER BY id",
+      "SELECT outcome FROM audit_log WHERE action IN ('project.stop', 'project.resume') ORDER BY id",
     ).all<{ outcome: string }>();
     expect(results.at(-1)).toEqual({ outcome: "ok" });
+  });
+
+  it("demande de redéployer quand il n'y a plus rien à rallumer", async () => {
+    const project = await create(owner);
+    expect(await errorOf(await resume(owner, project))).toBe("not_running");
+    await deploy(owner, project);
+    railway.status = "SUCCESS";
+    await history(owner, project);
+    expect(await errorOf(await resume(owner, project))).toBe("not_running");
+    await stop(owner, project);
+    railway.refuse = { deploymentRestart: "Deployment not found" };
+    expect(await errorOf(await resume(owner, project))).toBe("not_running");
+    railway.refuse = {};
+    expect((await resume(await signIn(), project)).status).toBe(403);
+    expect((await deploy(owner, project)).status).toBe(200);
+    expect(railway.count("serviceCreate")).toBe(1);
   });
 
   it("éteint aussi la version qui tourne derrière un échec", async () => {
@@ -309,7 +346,7 @@ describe("arrêter un service", () => {
     railway.status = "SUCCESS";
     await history(owner, project);
     expect((await stop(await signIn(), project)).status).toBe(403);
-    railway.refuse = { deploymentRemove: "Rate limit exceeded" };
+    railway.refuse = { deploymentStop: "Rate limit exceeded" };
     expect(await errorOf(await stop(owner, project))).toBe("host_busy");
     expect((await show(owner, project)).services[0]?.status).toBe("ok");
     railway.refuse = {};
@@ -325,6 +362,7 @@ describe("droits sur un déploiement", () => {
     for (const [method, path] of [
       ["POST", `/services/${project.services[0]?.id}/deploy`],
       ["POST", `/services/${project.services[0]?.id}/stop`],
+      ["POST", `/services/${project.services[0]?.id}/resume`],
       ["PUT", "/host"],
       ["DELETE", "/host"],
     ] as const) {

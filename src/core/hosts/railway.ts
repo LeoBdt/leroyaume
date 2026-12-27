@@ -89,12 +89,14 @@ interface RawRun {
   meta?: { commitHash?: unknown; commitMessage?: unknown } | null;
 }
 
-const toRun = ({ id, status, createdAt, deploymentStopped, meta }: RawRun): Run => ({
-  id,
-  status: status === "SUCCESS" && deploymentStopped ? "removed" : (STATUSES[status] ?? "waiting"),
-  commit: typeof meta?.commitHash === "string" ? meta.commitHash : null,
-  message: typeof meta?.commitMessage === "string" ? meta.commitMessage : null,
-  at: Date.parse(createdAt),
+const isPaused = ({ status, deploymentStopped }: RawRun) => status === "SUCCESS" && deploymentStopped === true;
+const toRun = (raw: RawRun): Run => ({
+  id: raw.id,
+  status: isPaused(raw) ? "removed" : (STATUSES[raw.status] ?? "waiting"),
+  paused: isPaused(raw),
+  commit: typeof raw.meta?.commitHash === "string" ? raw.meta.commitHash : null,
+  message: typeof raw.meta?.commitMessage === "string" ? raw.meta.commitMessage : null,
+  at: Date.parse(raw.createdAt),
 });
 
 const RUNS = 5;
@@ -262,8 +264,16 @@ export const railway: HostModule = {
     return id;
   },
 
-  async stop(access, run) {
-    await ask(access, "stop", "mutation ($id: String!) { deploymentRemove(id: $id) }", { id: run });
+  async pause(access, run) {
+    await ask(access, "pause", "mutation ($id: String!) { deploymentStop(id: $id) }", { id: run });
+  },
+
+  async resume(access, run) {
+    await ask(access, "resume", "mutation ($id: String!) { deploymentRestart(id: $id) }", { id: run });
+  },
+
+  async removeRun(access, run) {
+    await ask(access, "run_remove", "mutation ($id: String!) { deploymentRemove(id: $id) }", { id: run });
   },
 
   async readRuns(access, place, services) {

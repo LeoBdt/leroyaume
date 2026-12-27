@@ -8,6 +8,7 @@ import {
   parseHostChoice,
   readDeployments,
   readServiceLogs,
+  resumeService,
   stopService,
 } from "../core/deployments";
 import { disconnectGithub, readGithub } from "../core/github";
@@ -205,12 +206,15 @@ async function handleProjects(request: Request, env: Env, route: string, member:
     const { confirm } = ((await readJson(request)) ?? {}) as { confirm?: unknown };
     return json(await removeService(db, hostAccess(env), member, id, service, confirm));
   }
-  const [, deployed, action] = rest.match(/^\/services\/([0-9a-f]{16})\/(deploy|stop|logs)$/) ?? [];
+  const [, deployed, action] = rest.match(/^\/services\/([0-9a-f]{16})\/(deploy|stop|resume|logs)$/) ?? [];
   if (deployed && action === "deploy" && method === "POST") {
     return deployService(db, hostAccess(env), founders(env), member, id, deployed).then(done);
   }
   if (deployed && action === "stop" && method === "POST") {
     return stopService(db, hostAccess(env), member, id, deployed).then(done);
+  }
+  if (deployed && action === "resume" && method === "POST") {
+    return resumeService(db, hostAccess(env), member, id, deployed).then(done);
   }
   if (deployed && action === "logs" && method === "GET") {
     const source = new URL(request.url).searchParams.get("source");

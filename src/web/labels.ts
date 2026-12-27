@@ -120,6 +120,7 @@ function describeProject(action: string, detail: Record<string, unknown>, target
   const host = HOSTS.find(({ id }) => id === detail.host)?.name ?? "l'hébergeur";
   if (action === "project.deploy") return `déploiement de ${detail.service}`;
   if (action === "project.stop") return `arrêt de ${detail.service}`;
+  if (action === "project.resume") return `relance de ${detail.service}`;
   if (action === "project.host") return `hébergeur choisi : ${host}`;
   if (action === "project.host.leave") return `projet retiré de ${host}`;
   return action;

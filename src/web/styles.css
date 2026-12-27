@@ -578,6 +578,10 @@ fieldset {
   background: var(--bad-soft);
   color: var(--bad);
 }
+.banner.good {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
 .banner.denied {
   display: flex;
   flex-wrap: wrap;
@@ -2908,6 +2912,7 @@ select.inp {
 .status.ok,
 .status.bad,
 .banner.bad,
+.banner.good,
 .hint.bad[role="alert"] {
   animation: appear var(--motion);
 }

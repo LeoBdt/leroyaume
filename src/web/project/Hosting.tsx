@@ -3,6 +3,7 @@ import type { LogLine, LogSource } from "../../core/hosts/contract";
 import { type Deployment, fetchLogs, messageOf, type Project } from "../api";
 import { deploymentOf, isActive, PROVIDERS, RUNS } from "../deployment";
 import { formatAgo } from "../labels";
+import { StatusPill } from "../ProjectCard";
 import { usePhone } from "../phone";
 import { Link } from "../router";
 import { CardHead, Empty, Icon, Loading, Pill, Search, Segments, Tag } from "../ui";
@@ -13,7 +14,7 @@ import { useDeployingContext } from "./deploying";
 
 /** Lance tout le projet. Tant qu'il manque un hébergeur ou un dépôt, mène là où ils se choisissent. */
 export function DeployButton({ project }: { project: Project }) {
-  const { launching, start } = useDeployingContext();
+  const { launching, start, resume } = useDeployingContext();
   const missing = !project.host ? "Choisir un hébergeur" : !project.repository && "Lier un dépôt";
   if (missing) {
     return (
@@ -43,9 +44,9 @@ export function DeployButton({ project }: { project: Project }) {
       type="button"
       className="btn gold"
       disabled={!project.access.manage || launching || active}
-      onClick={() => start()}
+      onClick={() => (off ? resume(project.services.map(({ id }) => id)) : start())}
     >
-      <Icon name="up" />
+      <Icon name={off ? "play" : "up"} />
       {launching ? "Lancement…" : label}
     </button>
   );
@@ -57,9 +58,13 @@ function duration({ createdAt, finishedAt }: Deployment): string {
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, "0")}`;
 }
 
-const RunPill = ({ status }: { status: Deployment["status"] }) => (
-  <Pill tone={RUNS[status].tone}>{RUNS[status].name}</Pill>
-);
+/** « Retiré » : remplacé par une version plus récente. La dernière d'un service, elle, est seulement arrêtée. */
+function RunPill({ run }: { run: Deployment }) {
+  const { history } = useDeployingContext();
+  const current = history?.find(({ serviceId }) => serviceId === run.serviceId)?.id === run.id;
+  const { tone, name } = RUNS[run.status];
+  return <Pill tone={tone}>{current && run.status === "removed" ? "Arrêté" : name}</Pill>;
+}
 const byWhom = ({ actorName }: Deployment, project: Project) =>
   actorName ?? (project.host ? PROVIDERS[project.host.id] : "—");
 const change = ({ message, commit, status }: Deployment) =>
@@ -83,7 +88,7 @@ export function LastDeployment({ details: { project }, service }: Context) {
   return (
     <section className="card" aria-labelledby="last-title">
       <CardHead id="last-title" title="Dernier déploiement">
-        {last && <RunPill status={last.status} />}
+        {last && <RunPill run={last} />}
       </CardHead>
       {!last ? (
         <Loading />
@@ -134,7 +139,7 @@ export function Deployments({ details: { project } }: Context) {
                   {byWhom(run, project)}, {formatAgo(run.createdAt)}
                 </small>
               </span>
-              <RunPill status={run.status} />
+              <RunPill run={run} />
             </li>
           ))}
         </ul>
@@ -164,7 +169,7 @@ export function Deployments({ details: { project } }: Context) {
                     <td className="soft nowrap">{formatAgo(run.createdAt)}</td>
                     <td className="mono soft nowrap">{duration(run)}</td>
                     <td>
-                      <RunPill status={run.status} />
+                      <RunPill run={run} />
                     </td>
                   </tr>
                 ))}
@@ -278,7 +283,11 @@ export function Logs({ details: { project }, service }: Context) {
 
   const tools = (
     <div className="end-group center">
-      {status === null ? <Pill tone="off">Jamais déployé</Pill> : <RunPill status={status} />}
+      {status === null ? (
+        <Pill tone="off">Jamais déployé</Pill>
+      ) : (
+        <StatusPill project={{ host: project.host, services: [service] }} />
+      )}
       {source === "run" && (
         <>
           <button type="button" className="btn sm" disabled={status === null} onClick={() => setPaused(!paused)}>

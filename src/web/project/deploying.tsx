@@ -6,6 +6,7 @@ import {
   fetchDeployments,
   type Project,
   repositoryPage,
+  resumeService,
   stopService,
 } from "../api";
 import { canStop, isActive, PROVIDERS } from "../deployment";
@@ -18,6 +19,7 @@ type Action = "deploy" | "stop";
 
 /** Ce qu'il faut lancer dès que la page d'un projet s'ouvre : il vient d'être créé, ou on l'a demandé dans une liste. */
 const asked = new Map<string, Action>();
+const GRANTED_MS = 20_000;
 const ASKED = "deploiement-demande";
 export function askDeploy(id: string, action: Action = "deploy"): void {
   asked.set(id, action);
@@ -42,6 +44,10 @@ export interface Deploying {
   start: (services?: string[]) => void;
   /** Éteint ces services, ou tous, une fois confirmé. */
   stop: (services?: string[]) => void;
+  /** Rallume ces services tels qu'ils étaient. Ce qui n'est plus là est redéployé. */
+  resume: (services: string[]) => void;
+  /** L'accès au dépôt vient d'être accepté. */
+  granted: boolean;
   /** Ce que la personne doit encore confirmer. */
   asking: { action: Action; services: string[] } | null;
   answer: (yes: boolean) => void;
@@ -65,6 +71,7 @@ export function useDeploying(
   const [denied, setDenied] = useState<Denied | null>(null);
   const [read, setRead] = useState<Awaited<ReturnType<typeof fetchDeployments>> | null>(null);
   const [round, setRound] = useState(0);
+  const [granted, setGranted] = useState(false);
   const [asking, setAsking] = useState<Deploying["asking"]>(null);
   const latest = useRef({ project, reload, onFailure, onDone });
   latest.current = { project, reload, onFailure, onDone };
@@ -145,6 +152,26 @@ export function useDeploying(
     if (failure) latest.current.onFailure(failure);
     else latest.current.onDone(services.length > 1 ? "Les services sont arrêtés" : "Le service est arrêté");
   };
+  const resume = async (services: string[]) => {
+    if (!id || running.current) return;
+    running.current = true;
+    setLaunching(true);
+    let failure = "";
+    const lost: string[] = [];
+    for (const service of services) {
+      await resumeService(id, service).catch((error: Error) => {
+        if (error instanceof ApiError && error.code === "not_running") lost.push(service);
+        else failure ||= error.message;
+      });
+    }
+    running.current = false;
+    setLaunching(false);
+    setRound((current) => current + 1);
+    await latest.current.reload().catch(() => {});
+    if (failure) latest.current.onFailure(failure);
+    else if (lost.length > 0) begin(lost);
+    else latest.current.onDone(services.length > 1 ? "Les services sont relancés" : "Le service est relancé");
+  };
   const answer = (yes: boolean) => {
     setAsking(null);
     if (!yes || !asking) return;
@@ -165,7 +192,7 @@ export function useDeploying(
         // Le premier service qui part prouve l'accès : inutile d'attendre les autres pour le dire.
         services = await launch(services, () => {
           setDenied(null);
-          latest.current.onDone("Accès au dépôt confirmé. Le déploiement est lancé.");
+          setGranted(true);
         });
         setDenied(services.length > 0 ? { services, state: "trying" } : null);
         return services.length === 0;
@@ -173,6 +200,12 @@ export function useDeploying(
       () => setDenied({ services, state: "stuck" }),
     );
   }, [launch]);
+
+  useEffect(() => {
+    if (!granted) return;
+    const timer = setTimeout(() => setGranted(false), GRANTED_MS);
+    return () => clearTimeout(timer);
+  }, [granted]);
 
   // La personne revient de GitHub : par un autre onglet, ou une autre fenêtre.
   const refused = denied !== null;
@@ -250,6 +283,8 @@ export function useDeploying(
     problem: read?.problem ?? null,
     start,
     stop: askStop,
+    resume,
+    granted,
     asking,
     answer,
     retry,
@@ -258,39 +293,55 @@ export function useDeploying(
 
 /** Le bouton qui éteint ces services, ou les rallume quand ils sont tous éteints. */
 export function usePower(project: Project, services: Project["services"][number][]) {
-  const { launching, start, stop } = useDeployingContext();
+  const { launching, stop, resume } = useDeployingContext();
   const ids = services.map(({ id }) => id);
   const free = project.access.manage && !launching;
   const off = services.every(({ status }) => status === "removed");
   if (off) {
     const able = free && Boolean(project.host && project.repository);
-    return { off, label: "Relancer", icon: "up", able, act: () => start(ids) } as const;
+    return { off, label: "Relancer", icon: "play", able, act: () => resume(ids) } as const;
   }
   const busy = services.some(({ status }) => isActive(status));
   const able = free && !busy && services.some(({ status }) => canStop(status));
   return { off, label: "Arrêter", icon: "pause", able, act: () => stop(ids) } as const;
 }
 
-/** Redéployer comme arrêter efface ce que le programme a écrit sur son disque. */
+/** Redéployer efface ce que le programme a écrit sur son disque. L'éteindre, non. */
 export function DeployConfirm({ project }: { project: Project }) {
   const { asking, answer } = useDeployingContext();
   if (!asking) return null;
   const [only, ...others] = project.services.filter(({ id }) => asking.services.includes(id));
   const name = project.services.length > 1 && others.length === 0 ? only?.name : project.name;
-  const action = asking.action === "stop" ? "Arrêter" : "Redéployer";
+  const stopping = asking.action === "stop";
+  const action = stopping ? "Arrêter" : "Redéployer";
   return (
     <Confirm title={`${action} ${name} ?`} action={action} onConfirm={() => answer(true)} onClose={() => answer(false)}>
-      <p>Les fichiers enregistrés hors d'un volume seront perdus.</p>
+      <p>
+        {stopping
+          ? "Plus rien ne répondra jusqu'à la relance."
+          : "Les fichiers enregistrés hors d'un volume seront perdus."}
+      </p>
     </Confirm>
   );
 }
 
 /** L'hébergeur ne voit pas le dépôt : où l'ouvrir, et quoi vérifier si ça ne suffit pas. */
 export function DeniedBanner({ project }: { project: Project }) {
-  const { denied, retry } = useDeployingContext();
-  if (!denied || !project.host) return null;
+  const { denied, granted, retry } = useDeployingContext();
+  if (!project.host) return null;
   const { id, shared } = project.host;
   const name = PROVIDERS[id];
+  if (granted && !denied) {
+    return (
+      <p className="banner good" role="status">
+        <strong>
+          {name} a accès à {project.repository}.
+        </strong>{" "}
+        Le déploiement est lancé.
+      </p>
+    );
+  }
+  if (!denied) return null;
   // Le compte d'une autre personne : elle seule peut le relier à GitHub.
   const page =
     shared || project.role === "proprietaire" ? repositoryPage(id, shared) : (project.installUrl ?? undefined);

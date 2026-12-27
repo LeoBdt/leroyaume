@@ -1,7 +1,16 @@
 import { auditStatement } from "./audit";
 import { type HostAccess, hostRefusal } from "./host-accounts";
 import { callHost, forgetHosting, type Hosting, leaveHost, readHosting } from "./hosting";
-import type { LogLine, LogSource, Plan, Run, RunStatus } from "./hosts/contract";
+import {
+  HostGone,
+  type HostModule,
+  HostRefused,
+  type LogLine,
+  type LogSource,
+  type Plan,
+  type Run,
+  type RunStatus,
+} from "./hosts/contract";
 import { findMember, type Member } from "./members";
 import { apply, demand, type HostChoice, load, type Project, parseHost } from "./projects";
 import { Refusal, type RefusalCode } from "./refusal";
@@ -158,60 +167,93 @@ export async function deployService(
   if (!outcome.ok) throw new Refusal(outcome.code);
 }
 
-/** Éteint un service. Il garde son adresse et ses réglages, et un déploiement le rallume. */
-export async function stopService(
+/** Le temps que l'hébergeur annonce une pause ou un réveil. */
+const SETTLES = 15;
+
+/** Agit sur ce qui tourne déjà pour un service, en réservant le projet. Renvoie les versions touchées. */
+async function switchService(
   db: D1Database,
   access: HostAccess,
   actor: Member,
   id: string,
   serviceId: string,
+  action: "project.stop" | "project.resume",
+  use: (runs: Run[], module: HostModule, token: string) => Promise<string[]>,
 ): Promise<void> {
   const { project } = await load(db, actor, id);
   const known = project.services.find((service) => service.id === serviceId);
-  const entry = { action: "project.stop", detail: { service: known?.name ?? serviceId } };
+  const entry = { action, detail: { service: known?.name ?? serviceId } };
   await demand(db, project.access.manage, actor, id, entry);
   if (!known) throw new Refusal("not_found");
-  const hosting = await readHosting(db, id);
-  const place = hosting?.place;
-  const row = await db
-    .prepare("SELECT host_id FROM services WHERE id = ?")
-    .bind(serviceId)
-    .first<{ host_id: string | null }>();
-  const hostId = row?.host_id;
+  const [hosting, row] = await Promise.all([
+    readHosting(db, id),
+    db.prepare("SELECT host_id FROM services WHERE id = ?").bind(serviceId).first<{ host_id: string | null }>(),
+  ]);
+  const [place, hostId] = [hosting?.place, row?.host_id];
   if (!hosting || !place || !hostId) throw new Refusal("not_running");
   await hold(db, id, hosting);
   try {
-    const stopped = await callHost(db, access, hosting, actor.id, async (module, token) => {
-      const runs = (await module.readRuns(token, place, [hostId])).get(hostId) ?? [];
-      const last = runs.at(-1);
-      if (last && isActive(last.status)) throw new Refusal("deploying");
-      // Derrière un déploiement raté, la version d'avant tourne encore. Un programme qui a planté peut être relancé.
-      const live = runs.filter((run) => run.status === "ok" || (run === last && run.status === "failed"));
-      for (const run of live) await module.stop(token, run.id);
-      return live.map((run) => run.id);
+    const paused = action === "project.stop";
+    const touched = await callHost(db, access, hosting, actor.id, async (module, token) => {
+      const read = async () => (await module.readRuns(token, place, [hostId])).get(hostId) ?? [];
+      const done = await use(await read(), module, token);
+      // L'hébergeur annonce le changement après coup : sans attendre, le site montrerait encore l'état d'avant.
+      for (let turn = 0; turn < SETTLES; turn++) {
+        const late = (await read()).some((run) => done.includes(run.id) && (paused ? run.status === "ok" : run.paused));
+        if (!late) break;
+        await scheduler.wait(1_000);
+      }
+      return done;
     });
     await db.batch([
-      ...stopped.map((run) =>
+      ...touched.map((run) =>
         db
-          .prepare("UPDATE deployments SET status = 'removed' WHERE external_id = ? AND service_id = ?")
-          .bind(run, serviceId),
+          .prepare("UPDATE deployments SET status = ? WHERE external_id = ? AND service_id = ?")
+          .bind(paused ? "removed" : "ok", run, serviceId),
       ),
       auditStatement(db, { ...entry, actorId: actor.id, projectId: id, outcome: "ok" }),
     ]);
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
-    await auditStatement(db, {
-      ...entry,
-      actorId: actor.id,
-      projectId: id,
-      outcome: "failed",
-      detail: { ...entry.detail, reason: error.code },
-    }).run();
+    // Plus rien à rallumer n'est pas un échec : le site redéploie à la place.
+    if (error.code !== "not_running") {
+      const detail = { ...entry.detail, reason: error.code };
+      await auditStatement(db, { ...entry, actorId: actor.id, projectId: id, outcome: "failed", detail }).run();
+    }
     throw error;
   } finally {
     await db.prepare("UPDATE hostings SET busy_until = 0, checked_at = 0 WHERE project_id = ?").bind(id).run();
   }
 }
+
+/** Éteint un service. Sa version en ligne reste chez l'hébergeur, prête à être rallumée. */
+export const stopService = (db: D1Database, access: HostAccess, actor: Member, id: string, serviceId: string) =>
+  switchService(db, access, actor, id, serviceId, "project.stop", async (runs, module, token) => {
+    const last = runs.at(-1);
+    if (last && isActive(last.status)) throw new Refusal("deploying");
+    // Derrière un déploiement raté, la version d'avant tourne encore. Un programme qui a planté peut être relancé.
+    const live = runs.filter((run) => run.status === "ok" || (run === last && run.status === "failed"));
+    for (const run of live) {
+      if (run === last && run.status === "ok") await module.pause(token, run.id);
+      else await module.removeRun(token, run.id);
+    }
+    return live.map((run) => run.id);
+  });
+
+/** Rallume la version éteinte, sans la reconstruire. `not_running` : il n'y en a plus, il faut redéployer. */
+export const resumeService = (db: D1Database, access: HostAccess, actor: Member, id: string, serviceId: string) =>
+  switchService(db, access, actor, id, serviceId, "project.resume", async (runs, module, token) => {
+    const last = runs.at(-1);
+    if (last && isActive(last.status)) throw new Refusal("deploying");
+    if (!last?.paused) throw new Refusal("not_running");
+    try {
+      await module.resume(token, last.id);
+    } catch (error) {
+      if (error instanceof HostGone || error instanceof HostRefused) throw new Refusal("not_running");
+      throw error;
+    }
+    return [last.id];
+  });
 
 async function publish(
   db: D1Database,
