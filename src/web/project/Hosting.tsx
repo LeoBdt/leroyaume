@@ -1,20 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LogLine, LogSource } from "../../core/hosts/contract";
 import { type Deployment, fetchLogs, messageOf, type Project } from "../api";
-import { isActive, PROVIDERS, RUNS } from "../deployment";
+import { isActive, needsDeploy, PROVIDERS, RUNS, wholeLabels } from "../deployment";
 import { formatAgo } from "../labels";
 import { StatusPill } from "../ProjectCard";
 import { usePhone } from "../phone";
 import { Link } from "../router";
 import { CardHead, Empty, Icon, Loading, Pill, Search, Segments } from "../ui";
 import { type Context, NOUNS } from "./context";
-import { useDeployingContext } from "./deploying";
+import { useDeployingContext, usePower } from "./deploying";
 
 /** Déploiements et journaux : ce qui se lit chez l'hébergeur. */
 
 /** Lance tout le projet. Tant qu'il manque un hébergeur ou un dépôt, mène là où ils se choisissent. */
 export function DeployButton({ project }: { project: Project }) {
-  const { launching, start, resume } = useDeployingContext();
+  const { launching, start } = useDeployingContext();
   const missing = !project.host ? "Choisir un hébergeur" : !project.repository && "Lier un dépôt";
   if (missing) {
     return (
@@ -24,30 +24,30 @@ export function DeployButton({ project }: { project: Project }) {
       </Link>
     );
   }
-  const several = project.services.length > 1;
-  const again = project.services.every(({ status }) => status !== null);
-  const off = project.services.every(({ status }) => status === "removed");
-  const label = off
-    ? several
-      ? "Tout relancer"
-      : "Relancer"
-    : several
-      ? again
-        ? "Tout redéployer"
-        : "Tout déployer"
-      : again
-        ? "Redéployer"
-        : "Déployer";
   const active = project.services.every(({ status }) => isActive(status));
   return (
     <button
       type="button"
       className="btn gold"
       disabled={!project.access.manage || launching || active}
-      onClick={() => (off ? resume(project.services.map(({ id }) => id)) : start())}
+      onClick={() => start()}
     >
-      <Icon name={off ? "play" : "up"} />
-      {launching ? "Lancement…" : label}
+      <Icon name="up" />
+      {launching ? "Lancement…" : wholeLabels(project).deploy}
+    </button>
+  );
+}
+
+/** L'action principale : déployer tant que rien n'a jamais marché, sinon arrêter ou relancer. Le reste est dans le menu. */
+export function MainAction({ project }: { project: Project }) {
+  const { launching } = useDeployingContext();
+  const power = usePower(project, project.services);
+  if (!project.host || !project.repository || needsDeploy(project)) return <DeployButton project={project} />;
+  const labels = wholeLabels(project);
+  return (
+    <button type="button" className={power.off ? "btn gold" : "btn"} disabled={!power.able} onClick={power.act}>
+      <Icon name={power.icon} />
+      {launching ? "En cours…" : power.off ? labels.resume : labels.stop}
     </button>
   );
 }
@@ -72,6 +72,8 @@ const change = ({ message, commit, status }: Deployment) =>
 
 /** Le dernier déploiement du projet, en tête de son aperçu. */
 export function LastDeployment({ details: { project }, service }: Context) {
+  // Sur ordinateur, l'en-tête porte déjà ce bouton.
+  const phone = usePhone();
   const { history } = useDeployingContext();
   const [last] = history ?? [];
   const several = project.services.length > 1;
@@ -80,7 +82,7 @@ export function LastDeployment({ details: { project }, service }: Context) {
       <section className="card" aria-label="Dernier déploiement">
         <Empty icon="up" title="Jamais déployé">
           Lance le premier déploiement pour mettre {several ? "les services" : NOUNS[service.kind].the} en ligne.
-          <DeployButton project={project} />
+          {phone && <DeployButton project={project} />}
         </Empty>
       </section>
     );
@@ -120,7 +122,7 @@ export function Deployments({ details: { project } }: Context) {
     return (
       <section className="card" aria-label="Déploiements">
         <Empty icon="clock" title="Aucun déploiement">
-          <DeployButton project={project} />
+          {phone && <DeployButton project={project} />}
         </Empty>
       </section>
     );

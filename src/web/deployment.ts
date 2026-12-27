@@ -64,6 +64,18 @@ export const isActive = (status: RunStatus | null) =>
 /** Il y a quelque chose à éteindre : une version en ligne, ou qui tourne peut-être derrière un échec. */
 export const canStop = (status: RunStatus | null) => status === "ok" || status === "failed";
 
+/** Rien ne tourne et rien n'est en pause : jamais déployé, ou en échec. Il n'y a qu'à déployer. */
+export const needsDeploy = ({ services }: Pick<Project, "services">) =>
+  services.every(({ status }) => status === null || status === "failed");
+
+/** Les actions sur tout un projet, nommées de la même façon partout. */
+export function wholeLabels({ services }: Pick<Project, "services">) {
+  const again = services.some(({ status }) => status !== null);
+  return services.length > 1
+    ? { deploy: again ? "Tout redéployer" : "Tout déployer", stop: "Tout arrêter", resume: "Tout relancer" }
+    : { deploy: again ? "Redéployer" : "Déployer", stop: "Arrêter", resume: "Relancer" };
+}
+
 /** L'état d'un projet est celui de son service qui demande le plus d'attention. */
 export function deploymentOf({ host, services }: Pick<Project, "host" | "services">): Deployment {
   const has = (wanted: (status: RunStatus | null) => boolean) => services.some(({ status }) => wanted(status));

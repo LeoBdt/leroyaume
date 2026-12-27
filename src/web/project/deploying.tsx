@@ -15,14 +15,24 @@ import { insist, watchPause } from "./attempts";
 
 /** Lancer un déploiement et le suivre, depuis n'importe quel onglet du projet. */
 
-type Action = "deploy" | "stop";
+type Action = "deploy" | "stop" | "resume";
 
-/** Ce qu'il faut lancer dès que la page d'un projet s'ouvre : il vient d'être créé, ou on l'a demandé dans une liste. */
-const asked = new Map<string, Action>();
+/**
+ * Ce qu'il faut lancer dès que la page d'un projet s'ouvre : il vient d'être créé, ou on l'a demandé dans une liste.
+ * Gardé par l'onglet : ouvrir une page le recharge quand une nouvelle version du site est en ligne.
+ */
+const ASKED_KEY = "demande";
+const ASKED_MS = 60_000;
+function takeAsked(id: string): Action | null {
+  const asked = JSON.parse(sessionStorage.getItem(ASKED_KEY) ?? "null");
+  if (asked?.id !== id) return null;
+  sessionStorage.removeItem(ASKED_KEY);
+  return Date.now() - asked.at < ASKED_MS ? asked.action : null;
+}
 const GRANTED_MS = 20_000;
 const ASKED = "deploiement-demande";
 export function askDeploy(id: string, action: Action = "deploy"): void {
-  asked.set(id, action);
+  sessionStorage.setItem(ASKED_KEY, JSON.stringify({ id, action, at: Date.now() }));
   window.dispatchEvent(new Event(ASKED));
 }
 
@@ -49,7 +59,7 @@ export interface Deploying {
   /** L'accès au dépôt vient d'être accepté. */
   granted: boolean;
   /** Ce que la personne doit encore confirmer. */
-  asking: { action: Action; services: string[] } | null;
+  asking: { action: "deploy" | "stop"; services: string[] } | null;
   answer: (yes: boolean) => void;
   retry: () => void;
 }
@@ -172,6 +182,8 @@ export function useDeploying(
     else if (lost.length > 0) begin(lost);
     else latest.current.onDone(services.length > 1 ? "Les services sont relancés" : "Le service est relancé");
   };
+  const wake = useRef(resume);
+  wake.current = resume;
   const answer = (yes: boolean) => {
     setAsking(null);
     if (!yes || !asking) return;
@@ -231,10 +243,10 @@ export function useDeploying(
   useEffect(() => {
     if (!id || !ready) return;
     const check = () => {
-      const action = asked.get(id);
-      asked.delete(id);
+      const action = takeAsked(id);
       if (action === "deploy") start();
       if (action === "stop") askStop();
+      if (action === "resume") wake.current(latest.current.project?.services.map((service) => service.id) ?? []);
     };
     check();
     window.addEventListener(ASKED, check);

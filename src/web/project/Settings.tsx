@@ -15,9 +15,8 @@ import { addressOf, DOMAIN, KIND_LABELS } from "../labels";
 import { RepositoryField } from "../Repository";
 import { Link, navigate } from "../router";
 import { Avatar, CardHead, Choice, Confirm, Field, Icon, Segments, Switch } from "../ui";
-import { type Context, NOUNS } from "./context";
+import type { Context } from "./context";
 import { ReleaseAddress } from "./Domains";
-import { usePower } from "./deploying";
 import { HostCard } from "./HostCard";
 import { IconCard } from "./IconCard";
 
@@ -265,7 +264,6 @@ function Owner({ details: { project, team }, busy, act }: Context) {
 
 function Danger({ details: { project }, service, busy, act }: Context) {
   const several = project.services.length > 1;
-  const power = usePower(project, project.services);
   const [asking, setAsking] = useState(false);
   const address = addressOf(service);
   const trash = async () => {
@@ -276,27 +274,6 @@ function Danger({ details: { project }, service, busy, act }: Context) {
     <section className="card risky" aria-labelledby="danger-title">
       <CardHead id="danger-title" title="Zone sensible" />
       <div className="between">
-        <div>
-          <strong>
-            {power.label} {several ? "tous les services" : "le service"}
-          </strong>
-          <p className="hint">
-            {power.off ? (
-              "Redéploie la dernière version."
-            ) : (
-              <>
-                Coupe {several ? "tout le projet" : NOUNS[service.kind].the}, garde{" "}
-                {address && (several ? "les adresses et " : "l'adresse et ")}les réglages.
-              </>
-            )}
-          </p>
-        </div>
-        <button type="button" className="btn" disabled={busy || !power.able} onClick={power.act}>
-          <Icon name={power.icon} />
-          {power.label}
-        </button>
-      </div>
-      <div className="between split">
         <div>
           <strong>Supprimer le projet</strong>
           <p className="hint">Il reste {TRASH_DAYS} jours dans la corbeille.</p>

@@ -130,6 +130,8 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
 - Dans une rangée, toutes les cartes ont le même haut et le même bas, sauf le résumé à côté d'un long formulaire : il
   garde sa hauteur et suit le défilement (`.follow`). On dispose avec le gabarit
   (`.stats`, `.cols`, `.col`, `.pair`), jamais avec une grille improvisée dans un écran.
+- Une action n'a qu'une place par écran. L'en-tête d'un projet porte l'action du moment (déployer, arrêter ou relancer) ; le
+  menu « ··· » ne répète ni un bouton ni un onglet déjà visible.
 - Une page porte son nom : Projets montre les projets en pleine largeur, pas un tableau de bord.
 - Aucun texte sous 13 px (12 px pour les étiquettes en chasse fixe). Le gris sert au secondaire seulement.
 - Les espacements (marges, espacements internes, écarts) suivent la suite de Fibonacci, en pixels :
