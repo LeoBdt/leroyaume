@@ -72,6 +72,8 @@ Ce que couvrent les tests :
 | `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.      |
 | `test/github.spec.ts`         | Liaison GitHub (simulé), actualisation sans GitHub, pannes, jeton révoqué, jamais gardé.   |
 | `test/hosts.spec.ts`          | Comptes d'hébergeur (simulés) : liaison, chiffrement, accès renouvelé, compte d'un projet. |
+| `test/deployments.spec.ts`    | Déploiements (hébergeur simulé) : lancement, refus, droits, suivi, journaux, suppression.  |
+| `test/attempts.spec.ts`       | Essais au retour de GitHub, et rythme du suivi d'un déploiement.                           |
 | `test/detect.spec.ts`         | Type deviné d'après les fichiers, accès limité à un dépôt et rendu.                        |
 | `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site, et le commit ne suit la version qu'ailleurs.      |
 | `test/preview.spec.ts`        | Aperçu de lien et icône dans les deux environnements, sans rien dire d'un projet.          |
@@ -112,6 +114,17 @@ sert de la clé de l'application, qui donne un accès temporaire à ce seul dép
 Un membre relie son compte Railway en passant par Railway, et le Royaume peut en avoir un en commun. Le site garde un
 accès chiffré (`src/core/seal.ts`), sans jamais voir de mot de passe. Chaque hébergeur est un module de `src/core/hosts/`,
 qui suit le contrat de `contract.ts` ; les comptes sont gérés par `src/core/host-accounts.ts`.
+
+### Déploiements
+
+L'hébergeur lit le code avec sa propre application GitHub, que le membre installe sur son dépôt. Le site n'envoie jamais
+de code : il crée le projet et ses services chez l'hébergeur, lance, puis montre l'état et les journaux
+(`src/core/deployments.ts`). Le site ne peut pas savoir d'avance si le dépôt est ouvert à l'hébergeur : il essaie, dit
+quoi autoriser, et réessaie quand la personne revient (`src/web/project/attempts.ts`).
+
+L'état se relit chez l'hébergeur quand quelqu'un regarde, et une réponse sert à tout le monde. Une tâche lancée chaque
+minute (`triggers` dans `cloudflare.config.ts`) suit les déploiements que personne ne regarde, et retire de l'hébergeur
+les projets dont le délai dans la corbeille est passé, avant de les effacer.
 
 ## Intégration continue
 

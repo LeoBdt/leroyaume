@@ -31,12 +31,76 @@ export interface RenewedAccess {
 /** L'hébergeur ne veut plus de cet accès : la personne doit relier son compte de nouveau. */
 export class AccessLost extends Error {}
 
+/** L'hébergeur ne voit pas le dépôt : son application GitHub n'y est pas installée. */
+export class RepositoryDenied extends Error {}
+/** Trop de demandes sur ce compte : il faut attendre. */
+export class HostBusy extends Error {}
+/** Ce qu'on vise n'existe plus chez l'hébergeur, ou n'est plus ouvert au site. */
+export class HostGone extends Error {}
+/** L'hébergeur a compris et dit non : une limite de l'offre, le plus souvent. */
+export class HostRefused extends Error {}
+
+/** Le projet créé chez l'hébergeur. */
+export interface Place {
+  project: string;
+  environment: string;
+}
+
+/** Ce qu'il faut mettre en ligne. */
+export interface Plan {
+  repository: string;
+  branch: string;
+  /** Vide : la racine du dépôt. */
+  folder: string;
+  /** Chemin d'un Dockerfile depuis `folder`, ou commande de build. Les deux vides : détecté par l'hébergeur. */
+  dockerfile: string | null;
+  buildCommand: string | null;
+}
+
+export type RunStatus = "waiting" | "building" | "deploying" | "ok" | "failed" | "removed";
+
+/** Un déploiement, tel que l'hébergeur le décrit. */
+export interface Run {
+  id: string;
+  status: RunStatus;
+  commit: string | null;
+  message: string | null;
+  at: number;
+}
+
+export interface LogLine {
+  at: number;
+  text: string;
+  error: boolean;
+}
+
+export type LogSource = "build" | "run";
+
+/** `access` est toujours l'accès court du compte qui fait tourner le projet. */
 export interface HostModule {
   name: string;
+  /** Page où la personne ouvre un dépôt à l'application GitHub de l'hébergeur. */
+  installUrl: string;
   /** Page de l'hébergeur où la personne se connecte et choisit ce qu'elle autorise. */
   authorizeUrl(app: HostApp, departure: Departure): Promise<string>;
   /** Échange le code reçu au retour contre un accès au compte. */
   openAccount(app: HostApp, departure: Omit<Departure, "state">, code: string): Promise<OpenedAccount>;
   /** Échange l'accès durable contre un accès court. Lève `AccessLost` si l'hébergeur le refuse pour de bon. */
   renew(app: HostApp, token: string): Promise<RenewedAccess>;
+
+  createPlace(access: string, name: string): Promise<Place>;
+  createService(access: string, place: Place, name: string): Promise<string>;
+  /** Règle la construction. Vient toujours avant `connect` ou `launch`. */
+  configure(access: string, place: Place, service: string, plan: Plan): Promise<void>;
+  /** Donne une adresse publique au service, et la renvoie sans `https://`. */
+  expose(access: string, place: Place, service: string): Promise<string>;
+  /** Branche le dépôt, ce qui lance un déploiement. Un push n'en lance pas d'autre. */
+  connect(access: string, place: Place, service: string, plan: Plan): Promise<void>;
+  /** Déploie la dernière version de la branche, et renvoie l'identifiant du déploiement. */
+  launch(access: string, place: Place, service: string): Promise<string>;
+  /** Les derniers déploiements de chaque service, en une seule demande. */
+  readRuns(access: string, place: Place, services: readonly string[]): Promise<Map<string, Run[]>>;
+  readLogs(access: string, run: string, source: LogSource): Promise<LogLine[]>;
+  removeService(access: string, service: string): Promise<void>;
+  removePlace(access: string, place: Place): Promise<void>;
 }

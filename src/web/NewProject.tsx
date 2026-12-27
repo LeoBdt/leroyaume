@@ -36,6 +36,7 @@ import {
   ServicesStep,
 } from "./new-project/Steps";
 import { BottomBar, TopActions, usePhone, useTop } from "./phone";
+import { askDeploy } from "./project/deploying";
 import { useGithub } from "./Repository";
 import { Link, navigate, useScreen } from "./router";
 import { AgentCard, CardHead, Icon, PageHead } from "./ui";
@@ -149,8 +150,6 @@ function Side({ draft, step, owner, quota }: { draft: Draft; step: number; owner
           <dd className="mono">{repository?.defaultBranch ?? "—"}</dd>
           <dt>Responsable</dt>
           <dd>{owner}</dd>
-          <dt>Déploiement</dt>
-          <dd>À chaque push</dd>
           {quota && (
             <>
               <dt>Tes projets</dt>
@@ -274,6 +273,7 @@ export function NewProject({
           )
           .catch(() => {});
       await onChanged();
+      if (project.host) askDeploy(project.id);
       navigate(`/projets/${project.id}`, true);
     } catch (failure) {
       setError((failure as Error).message);
@@ -316,7 +316,7 @@ export function NewProject({
     ) : (
       <button type="button" className="btn gold" disabled={blocked} onClick={create}>
         <Icon name="plus" />
-        Créer le projet
+        {draft.host ? "Créer et déployer" : "Créer le projet"}
       </button>
     );
 

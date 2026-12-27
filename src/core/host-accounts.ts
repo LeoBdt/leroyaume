@@ -28,6 +28,8 @@ export interface Host {
   id: HostId;
   name: string;
   ready: boolean;
+  /** Où ouvrir un dépôt à l'application GitHub de l'hébergeur. */
+  installUrl: string;
   mine: LinkedAccount | null;
   /** Absent si la personne n'a pas droit au compte commun. */
   shared?: LinkedAccount | null;
@@ -61,6 +63,7 @@ export async function listHosts(db: D1Database, access: HostAccess, member: Memb
   return HOST_IDS.map((id) => ({
     id,
     name: HOST_MODULES[id].name,
+    installUrl: HOST_MODULES[id].installUrl,
     ready: access.apps[id] !== undefined,
     mine: find(id, member.id),
     ...(allowed && { shared: find(id, null) }),

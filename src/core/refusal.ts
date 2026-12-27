@@ -21,6 +21,14 @@ export type RefusalCode =
   | "host_missing"
   | "host_relink"
   | "host_down"
+  | "host_busy"
+  | "host_refused"
+  | "host_gone"
+  | "host_repository"
+  | "host_running"
+  | "no_host"
+  | "no_repository"
+  | "deploying"
   | "conflict"
   | "too_many";
 

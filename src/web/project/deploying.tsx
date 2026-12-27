@@ -1,0 +1,224 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { ApiError, type Deployment, deployService, fetchDeployments, type Project } from "../api";
+import { isActive, PROVIDERS } from "../deployment";
+import { Icon } from "../ui";
+import { insist, watchPause } from "./attempts";
+
+/** Lancer un déploiement et le suivre, depuis n'importe quel onglet du projet. */
+
+/** Projets à déployer dès que leur page s'ouvre : juste créés, ou demandés depuis une liste. */
+const asked = new Set<string>();
+const ASKED = "deploiement-demande";
+export function askDeploy(id: string): void {
+  asked.add(id);
+  window.dispatchEvent(new Event(ASKED));
+}
+
+interface Denied {
+  /** Les services qui restent à lancer. */
+  services: string[];
+  /** `trying` : un essai est en cours ou prévu. `stuck` : tous ont échoué. */
+  state: "waiting" | "trying" | "stuck";
+}
+
+export interface Deploying {
+  launching: boolean;
+  denied: Denied | null;
+  /** `null` : pas encore lu. */
+  history: Deployment[] | null;
+  /** Pourquoi l'état n'a pas pu être relu chez l'hébergeur. */
+  problem: string | null;
+  /** Lance ces services, ou tous. */
+  start: (services?: string[]) => void;
+  retry: () => void;
+}
+
+export const DeployingContext = createContext<Deploying | null>(null);
+export function useDeployingContext(): Deploying {
+  const deploying = useContext(DeployingContext);
+  if (!deploying) throw new Error("DeployingContext manquant");
+  return deploying;
+}
+
+export function useDeploying(
+  project: Project | undefined,
+  reload: () => Promise<unknown>,
+  onFailure: (message: string) => void,
+): Deploying {
+  const [launching, setLaunching] = useState(false);
+  const [denied, setDenied] = useState<Denied | null>(null);
+  const [read, setRead] = useState<Awaited<ReturnType<typeof fetchDeployments>> | null>(null);
+  const [round, setRound] = useState(0);
+  const latest = useRef({ project, reload, onFailure });
+  latest.current = { project, reload, onFailure };
+  const stop = useRef(() => {});
+  const running = useRef(false);
+  const id = project?.id;
+
+  /** Lance les services l'un après l'autre. Renvoie ceux que l'hébergeur refuse faute d'accès au dépôt. */
+  const launch = useCallback(
+    async (services: string[]): Promise<string[]> => {
+      if (!id || running.current) return [];
+      running.current = true;
+      setLaunching(true);
+      let left: string[] = [];
+      for (const [index, service] of services.entries()) {
+        try {
+          await deployService(id, service);
+        } catch (error) {
+          const code = error instanceof ApiError ? error.code : "";
+          // Déjà en cours : les autres services, eux, attendent encore.
+          if (code === "deploying" && services.length > 1) continue;
+          if (code === "host_repository") left = services.slice(index);
+          else latest.current.onFailure((error as Error).message);
+          break;
+        }
+      }
+      running.current = false;
+      setLaunching(false);
+      if (left.length < services.length) {
+        setRound((current) => current + 1);
+        await latest.current.reload().catch(() => {});
+      }
+      return left;
+    },
+    [id],
+  );
+
+  const start = useCallback(
+    async (services = latest.current.project?.services.map((service) => service.id) ?? []) => {
+      stop.current();
+      setDenied(null);
+      const left = await launch(services);
+      if (left.length > 0) setDenied({ services: left, state: "waiting" });
+    },
+    [launch],
+  );
+
+  const waiting = useRef(denied);
+  waiting.current = denied;
+  const retry = useCallback(() => {
+    if (!waiting.current) return;
+    stop.current();
+    let { services } = waiting.current;
+    setDenied({ services, state: "trying" });
+    stop.current = insist(
+      async () => {
+        if (running.current) return false;
+        services = await launch(services);
+        setDenied(services.length > 0 ? { services, state: "trying" } : null);
+        return services.length === 0;
+      },
+      () => setDenied({ services, state: "stuck" }),
+    );
+  }, [launch]);
+
+  // La personne revient de GitHub : par un autre onglet, ou une autre fenêtre.
+  const refused = denied !== null;
+  useEffect(() => {
+    if (!refused) return;
+    let last = 0;
+    const back = () => {
+      // Les deux signaux arrivent souvent ensemble.
+      if (document.visibilityState !== "visible" || Date.now() - last < 1_000) return;
+      last = Date.now();
+      retry();
+    };
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [refused, retry]);
+  useEffect(() => () => stop.current(), []);
+
+  const ready = Boolean(project?.access.manage && project.host && project.repository && !project.deletedAt);
+  useEffect(() => {
+    if (!id || !ready) return;
+    const check = () => asked.delete(id) && start();
+    check();
+    window.addEventListener(ASKED, check);
+    return () => window.removeEventListener(ASKED, check);
+  }, [id, ready, start]);
+
+  // Suit l'état tant que la page est visible. `round` relance la lecture juste après un lancement.
+  const deployed = Boolean(project?.settings && project.services.some(({ status }) => status !== null));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` n'est pas lu, il relance.
+  useEffect(() => {
+    if (!id || !deployed) return;
+    let over = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = async () => {
+      clearTimeout(timer);
+      if (over || document.visibilityState !== "visible") return;
+      const next = await fetchDeployments(id).catch(() => null);
+      if (over) return;
+      if (next) {
+        setRead(next);
+        // Les pastilles viennent de la fiche : elle se relit quand un état a changé.
+        const moved = latest.current.project?.services.some(({ id: service, status }) => {
+          const found = next.deployments.find(({ serviceId }) => serviceId === service);
+          return found && found.status !== status;
+        });
+        if (moved) latest.current.reload().catch(() => {});
+      }
+      const active = next?.deployments.filter(({ status }) => isActive(status)) ?? [];
+      const since = Date.now() - Math.max(0, ...active.map(({ createdAt }) => createdAt));
+      clearTimeout(timer);
+      timer = setTimeout(look, watchPause(active.length > 0, since));
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      over = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [id, deployed, round]);
+
+  return {
+    launching,
+    denied,
+    history: read?.deployments ?? (deployed ? null : []),
+    problem: read?.problem ?? null,
+    start,
+    retry,
+  };
+}
+
+/** L'hébergeur ne voit pas le dépôt : où l'ouvrir, et quoi vérifier si ça ne suffit pas. */
+export function DeniedBanner({ project }: { project: Project }) {
+  const { denied, retry } = useDeployingContext();
+  if (!denied || !project.host) return null;
+  const name = PROVIDERS[project.host.id];
+  return (
+    <div className="banner denied" role="status">
+      <div>
+        <strong>
+          {name} n'a pas accès à {project.repository}
+        </strong>
+        {denied.state === "stuck" ? (
+          <ul>
+            <li>Sur GitHub, vérifie que ce dépôt est bien coché pour {name}.</li>
+            <li>Chez {name}, vérifie que ton compte est relié au même compte GitHub.</li>
+          </ul>
+        ) : (
+          <p>{denied.state === "trying" ? "Vérification…" : "Dès que tu reviens de GitHub, le déploiement part."}</p>
+        )}
+      </div>
+      <div className="flex wrap">
+        <a className="btn pri" href={project.installUrl ?? "https://github.com"} target="_blank" rel="noreferrer">
+          <Icon name="ext" />
+          Autoriser {name} sur GitHub
+        </a>
+        {denied.state === "stuck" && (
+          <button type="button" className="btn" onClick={retry}>
+            <Icon name="refresh" />
+            Réessayer
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

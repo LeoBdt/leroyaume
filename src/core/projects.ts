@@ -1,7 +1,8 @@
 import { type Activity, type AuditEntry, auditStatement, type Guard, listProjectActivity } from "./audit";
 import { linkRepository } from "./github";
-import { hostRefusal, USABLE_ACCOUNT } from "./host-accounts";
-import { type HostId, isHostId } from "./hosts";
+import { type HostAccess, hostRefusal, USABLE_ACCOUNT } from "./host-accounts";
+import { leaveHost, readHosting } from "./hosting";
+import { HOST_MODULES, type HostId, isHostId } from "./hosts";
 import { findMember, type Member } from "./members";
 import {
   type Access,
@@ -60,6 +61,10 @@ export interface Project {
   repository?: string | null;
   /** Absents dans le même cas. */
   settings?: ProjectSettings;
+  /** Quelque chose existe pour lui chez son hébergeur. */
+  hosted?: boolean;
+  /** Où ouvrir le dépôt à l'application GitHub de son hébergeur. */
+  installUrl?: string | null;
 }
 
 export interface TeamMember {
@@ -109,18 +114,28 @@ interface Row {
   team_role: TeamRole | null;
   host: string | null;
   host_shared: number;
+  hosted: number;
 }
 
 const SELECT = `SELECT p.*, o.display_name AS owner_name, ${SELECT_SERVICES} AS services,
     (SELECT i.version FROM project_icons i WHERE i.project_id = p.id) AS icon,
-    (SELECT t.role FROM project_members t WHERE t.project_id = p.id AND t.member_id = ?1) AS team_role
+    (SELECT t.role FROM project_members t WHERE t.project_id = p.id AND t.member_id = ?1) AS team_role,
+    EXISTS (SELECT 1 FROM hostings h WHERE h.project_id = p.id AND h.external_id IS NOT NULL) AS hosted
   FROM projects p JOIN members o ON o.id = p.owner_id`;
 
-const trashLimit = () => Date.now() - TRASH_DAYS * 24 * 60 * 60 * 1000;
+export const trashLimit = () => Date.now() - TRASH_DAYS * 24 * 60 * 60 * 1000;
 
-/** Efface les projets restés trop longtemps dans la corbeille, ce qui libère leur adresse. */
+/**
+ * Efface les projets restés trop longtemps dans la corbeille, ce qui libère leur adresse. Un projet qui tourne encore
+ * chez un hébergeur attend d'en être retiré : le travail régulier s'en charge.
+ */
 export const purgeExpired = (db: D1Database) =>
-  db.prepare("DELETE FROM projects WHERE deleted_at IS NOT NULL AND deleted_at <= ?").bind(trashLimit());
+  db
+    .prepare(
+      `DELETE FROM projects WHERE deleted_at IS NOT NULL AND deleted_at <= ?
+         AND NOT EXISTS (SELECT 1 FROM hostings h WHERE h.project_id = projects.id AND h.external_id IS NOT NULL)`,
+    )
+    .bind(trashLimit());
 
 function toProject(row: Row, viewer: Member): Project {
   const role = row.owner_id === viewer.id ? "proprietaire" : row.team_role;
@@ -145,6 +160,8 @@ function toProject(row: Row, viewer: Member): Project {
     host: isHostId(row.host) ? { id: row.host, shared: row.host_shared === 1 } : null,
     ...(access.details && {
       repository: row.repository,
+      hosted: row.hosted === 1,
+      installUrl: isHostId(row.host) ? HOST_MODULES[row.host].installUrl : null,
       settings: {
         branch: row.branch,
         autoDeploy: row.auto_deploy === 1,
@@ -160,7 +177,9 @@ export async function listProjects(db: D1Database, viewer: Member): Promise<Proj
   const results = await db.batch<Row>([
     purgeExpired(db),
     ...catchUpServices(db),
-    db.prepare(`${SELECT} ORDER BY p.updated_at DESC`).bind(viewer.id),
+    db
+      .prepare(`${SELECT} WHERE p.deleted_at IS NULL OR p.deleted_at > ?2 ORDER BY p.updated_at DESC`)
+      .bind(viewer.id, trashLimit()),
   ]);
   return (results.at(-1)?.results ?? []).map((row) => toProject(row, viewer)).filter((project) => project.access.view);
 }
@@ -251,7 +270,7 @@ export function parseProjectChange(input: unknown): Partial<ProjectInput> {
 /** Un projet à créer, avec ses services. */
 export type NewProject = ProjectInput & { services: ServiceInput[]; host: HostChoice | null };
 
-function parseHost(input: unknown): HostChoice | null {
+export function parseHost(input: unknown): HostChoice | null {
   if (input === undefined || input === null) return null;
   const { id, shared, ...rest } = input as { id?: unknown; shared?: unknown };
   if (!isHostId(id) || typeof shared !== "boolean" || Object.keys(rest).length > 0) throw new Refusal("invalid");
@@ -496,6 +515,9 @@ export async function transferProject(
   const current = await load(db, actor, id);
   const entry = { action: "project.transfer", detail: { member: newOwnerId } };
   await demand(db, current.project.access.own, actor, id, entry);
+  // Il tourne sur le compte de l'ancien propriétaire, qui continuerait de payer : il faut d'abord l'en retirer.
+  const hosting = await readHosting(db, id);
+  if (hosting?.place && hosting.memberId !== null) throw new Refusal("host_running");
   const [heir, place] = await Promise.all([
     findMember(db, founders, newOwnerId),
     db
@@ -537,14 +559,23 @@ export async function restoreProject(db: D1Database, actor: Member, id: string):
 }
 
 /** Efface pour de bon un projet de la corbeille. Son nom doit être redonné : rien ne permet de revenir en arrière. */
-export async function purgeProject(db: D1Database, actor: Member, id: string, confirmation: unknown): Promise<void> {
+export async function purgeProject(
+  db: D1Database,
+  access: HostAccess,
+  actor: Member,
+  id: string,
+  confirmation: unknown,
+): Promise<{ left: boolean }> {
   const current = await load(db, actor, id);
-  const { access, name, deletedAt } = current.project;
+  const { access: rights, name, deletedAt } = current.project;
   // Le nom est gardé dans le journal, puisque le projet n'y sera plus pour le donner.
   const entry = { action: "project.purge", detail: { name } };
-  await demand(db, access.remove, actor, id, entry);
+  await demand(db, rights.remove, actor, id, entry);
   if (deletedAt === null || confirmation !== name) throw new Refusal("invalid");
-  await apply(db, actor, current, entry, {}, (guard) => [
+  // Chez l'hébergeur d'abord : une fois la fiche effacée, plus rien ne dirait ce qui reste à supprimer.
+  const left = await leaveHost(db, access, id, actor.id);
+  await apply(db, actor, current, { ...entry, detail: { ...entry.detail, ...(left && { left }) } }, {}, (guard) => [
     db.prepare("DELETE FROM projects WHERE id = ? AND revision = ?").bind(id, guard.revision),
   ]);
+  return { left };
 }

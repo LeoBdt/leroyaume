@@ -13,7 +13,7 @@ export interface Context {
   members: MemberSummary[];
   projects: Project[];
   busy: boolean;
-  /** Exécute une action puis relit le projet. Renvoie `true` si elle a réussi. */
+  /** Exécute une action puis relit le projet. Un texte rendu par l'action est un avertissement, montré à la place de `done`. */
   act: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
 }
 

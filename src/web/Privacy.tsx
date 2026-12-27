@@ -16,7 +16,7 @@ const FACTS: [string, string][] = [
   ],
   [
     "Gardé par le site",
-    "Ton identifiant, tes noms, l'adresse de ta photo Discord, tes droits, tes dates de connexion, ta liste de dépôts GitHub, tes comptes d'hébergeur, tes projets et le journal de tes actions.",
+    "Ton identifiant, tes noms, l'adresse de ta photo Discord, tes droits, tes dates de connexion, ta liste de dépôts GitHub, tes comptes d'hébergeur, tes projets, leurs déploiements et le journal de tes actions. Les lignes écrites par tes programmes sont lues chez l'hébergeur, jamais gardées.",
   ],
   [
     "Visible par",

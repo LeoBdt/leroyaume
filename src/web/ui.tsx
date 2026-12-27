@@ -161,7 +161,7 @@ export const MemberTags = ({ member }: { member: MemberSummary }) => (
 );
 
 /** Pastille carrée d'un état, là où la place manque pour l'écrire. */
-export const Dot = ({ tone, label }: { tone: "ok" | "bad" | "off"; label: string }) => (
+export const Dot = ({ tone, label }: { tone: "ok" | "bad" | "off" | "info"; label: string }) => (
   <span className={`dot ${tone}`} role="img" aria-label={label} title={label} />
 );
 

@@ -1,16 +1,19 @@
 import type { Activity } from "../core/audit";
+import type { Deployment } from "../core/deployments";
 import type { GithubAccount, Repository } from "../core/github";
 import type { Inspection as Detection } from "../core/github-app";
 import type { Host } from "../core/host-accounts";
+import type { LogLine, LogSource } from "../core/hosts/contract";
 import type { Member, MemberChange } from "../core/members";
 import type { TeamRole } from "../core/project-rules";
-import type { NewProject, Project, ProjectDetails, ProjectInput, TeamMember } from "../core/projects";
+import type { HostChoice, NewProject, Project, ProjectDetails, ProjectInput, TeamMember } from "../core/projects";
 import type { RefusalCode } from "../core/refusal";
 import type { Service, ServiceInput } from "../core/services";
 import { noteVersion } from "./freshness";
 
 export type {
   Activity,
+  Deployment,
   Detection,
   Host,
   Member,
@@ -54,6 +57,14 @@ const MESSAGES: Partial<Record<RefusalCode | string, string>> = {
   host_missing: "Aucun compte n'est relié chez cet hébergeur.",
   host_relink: "L'hébergeur ne reconnaît plus l'accès du site. Relie le compte de nouveau.",
   host_down: "L'hébergeur ne répond pas comme prévu. Réessaie dans un instant.",
+  host_repository: "L'hébergeur n'a pas accès à ce dépôt.",
+  host_busy: "L'hébergeur demande d'attendre. Réessaie dans quelques minutes.",
+  host_refused: "L'hébergeur a refusé. La limite de ton offre est peut-être atteinte.",
+  host_gone: "Le projet n'est plus chez l'hébergeur, ou son compte n'y a plus accès. Déploie pour le recréer.",
+  host_running: "Le projet tourne encore chez son hébergeur. Retire-le d'abord, dans Réglages.",
+  no_host: "Choisis d'abord un hébergeur, dans Réglages.",
+  no_repository: "Lie d'abord un dépôt, dans Réglages.",
+  deploying: "Un déploiement est déjà en cours.",
   invalid: "Une des valeurs n'est pas acceptée. Vérifie ta saisie.",
   conflict: "Cette fiche vient d'être modifiée par quelqu'un d'autre. Recharge la page, puis recommence.",
   too_many: "Trop de modifications d'affilée. Attends une minute.",
@@ -61,12 +72,15 @@ const MESSAGES: Partial<Record<RefusalCode | string, string>> = {
   csrf_refused: "Ta session a changé. Recharge la page.",
 };
 
+export const messageOf = (code: string) =>
+  MESSAGES[code] ?? "Le site ne répond pas comme prévu. Réessaie dans un instant.";
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
   ) {
-    super(MESSAGES[code] ?? "Le site ne répond pas comme prévu. Réessaie dans un instant.");
+    super(messageOf(code));
   }
 }
 
@@ -158,7 +172,7 @@ export const addService = (id: string, service: ServiceInput) => send("POST", `/
 export const updateService = (id: string, service: string, change: Partial<ServiceInput>) =>
   send("PATCH", `/api/projects/${id}/services/${service}`, change);
 export const removeService = (id: string, service: string, confirm: string) =>
-  send("DELETE", `/api/projects/${id}/services/${service}`, { confirm });
+  send<{ left: boolean }>("DELETE", `/api/projects/${id}/services/${service}`, { confirm });
 export const setIcon = (id: string, image: Blob) =>
   request(`/api/projects/${id}/icon`, {
     method: "PUT",
@@ -172,4 +186,18 @@ export const removeFromTeam = (id: string, member: string) => send("DELETE", `/a
 export const transferProject = (id: string, owner: string) => send("POST", `/api/projects/${id}/transfer`, { owner });
 export const trashProject = (id: string) => send("DELETE", `/api/projects/${id}`);
 export const restoreProject = (id: string) => send("POST", `/api/projects/${id}/restore`);
-export const purgeProject = (id: string, confirm: string) => send("POST", `/api/projects/${id}/purge`, { confirm });
+export const purgeProject = (id: string, confirm: string) =>
+  send<{ left: boolean }>("POST", `/api/projects/${id}/purge`, { confirm });
+
+export const deployService = (id: string, service: string) =>
+  send("POST", `/api/projects/${id}/services/${service}/deploy`);
+export const fetchDeployments = (id: string) =>
+  request<{ deployments: Deployment[]; problem: string | null }>(`/api/projects/${id}/deployments`);
+export const fetchLogs = (id: string, service: string, source: LogSource) =>
+  request<{ lines: LogLine[] }>(`/api/projects/${id}/services/${service}/logs?source=${source}`).then(
+    ({ lines }) => lines,
+  );
+export const chooseHost = (id: string, choice: HostChoice) => send("PUT", `/api/projects/${id}/host`, choice);
+/** `left` : le compte n'est plus relié, donc le projet est resté chez l'hébergeur. */
+export const leaveHost = (id: string, confirm: string) =>
+  send<{ left: boolean }>("DELETE", `/api/projects/${id}/host`, { confirm });

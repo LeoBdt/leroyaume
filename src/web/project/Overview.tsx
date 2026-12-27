@@ -1,12 +1,13 @@
 import { updateProject } from "../api";
-import { deploymentOf } from "../deployment";
-import { addressOf, DOMAIN, formatDate, KIND_LABELS } from "../labels";
+import { deploymentOf, isActive } from "../deployment";
+import { addressOf, DOMAIN, formatDate, KIND_LABELS, reachedAt } from "../labels";
 import { ProviderTag, StatusPill } from "../ProjectCard";
 import { usePhone } from "../phone";
 import { Link } from "../router";
 import { AgentCard, Avatar, CardHead, Code, Empty, Icon, Tag } from "../ui";
-import { type Context, NOUNS } from "./context";
-import { DeployButton } from "./Hosting";
+import type { Context } from "./context";
+import { useDeployingContext } from "./deploying";
+import { LastDeployment } from "./Hosting";
 
 const DAYS = Array.from({ length: 30 }, (_, day) => `jour-${day + 1}`);
 
@@ -99,6 +100,8 @@ function Branches({ details: { project }, settings, busy, act }: Context) {
 }
 
 function Sheet({ details: { project }, settings, service }: Context) {
+  const { history } = useDeployingContext();
+  const commit = history?.find((run) => run.commit)?.commit;
   const several = project.services.length > 1;
   const page = `/projets/${project.id}`;
   const address = addressOf(service);
@@ -126,7 +129,7 @@ function Sheet({ details: { project }, settings, service }: Context) {
             <dd>{KIND_LABELS[service.kind].name}</dd>
           </>
         )}
-        <dt>Adresse</dt>
+        <dt>{service.url && address ? "Adresse réservée" : "Adresse"}</dt>
         <dd>
           {address || service.kind !== "bot" ? (
             <Link className={address ? "link mono" : "link"} href={`${page}/domaines`}>
@@ -136,6 +139,16 @@ function Sheet({ details: { project }, settings, service }: Context) {
             "Aucune, pas nécessaire"
           )}
         </dd>
+        {service.url && (
+          <>
+            <dt>En ligne sur</dt>
+            <dd className="mono">
+              <a className="link" href={`https://${service.url}`} target="_blank" rel="noreferrer">
+                {service.url}
+              </a>
+            </dd>
+          </>
+        )}
         <dt>Hébergeur</dt>
         <dd>
           <ProviderTag provider={deploymentOf(project).provider} />
@@ -162,9 +175,7 @@ function Sheet({ details: { project }, settings, service }: Context) {
         <dt>Créé le</dt>
         <dd>{formatDate(project.createdAt)}</dd>
         <dt>Dernier commit</dt>
-        <dd className="mono">—</dd>
-        <dt>Push sur {settings.branch}</dt>
-        <dd>{settings.autoDeploy ? "Déploie automatiquement" : "Déploiement manuel"}</dd>
+        <dd className="mono">{commit?.slice(0, 7) ?? "—"}</dd>
         {!several && (
           <>
             <dt>Build</dt>
@@ -174,7 +185,7 @@ function Sheet({ details: { project }, settings, service }: Context) {
         <dt>Variables</dt>
         <dd>
           <Link className="link" href={`${page}/variables`}>
-            Aucune
+            {project.hosted ? "Chez l'hébergeur" : "Aucune"}
           </Link>
         </dd>
       </dl>
@@ -183,6 +194,8 @@ function Sheet({ details: { project }, settings, service }: Context) {
 }
 
 function ServiceList({ details: { project } }: Context) {
+  const { launching, start } = useDeployingContext();
+  const deployable = project.access.manage && project.host && project.repository && !launching;
   const page = `/projets/${project.id}/services`;
   return (
     <section className="card" aria-labelledby="services-title">
@@ -200,9 +213,19 @@ function ServiceList({ details: { project } }: Context) {
                 <strong>{service.name}</strong>
                 <Tag>{KIND_LABELS[service.kind].name}</Tag>
               </span>
-              <small>{addressOf(service) ?? "sans adresse"}</small>
+              <small>{reachedAt(service) ?? "sans adresse"}</small>
             </span>
-            <StatusPill project={project} />
+            <StatusPill project={{ host: project.host, services: [service] }} />
+            <button
+              type="button"
+              className="btn sm"
+              aria-label={`Déployer ${service.name}`}
+              title={`Déployer ${service.name}`}
+              disabled={!deployable || isActive(service.status)}
+              onClick={() => start([service.id])}
+            >
+              <Icon name="up" />
+            </button>
           </li>
         ))}
       </ul>
@@ -220,12 +243,7 @@ export function Overview(context: Context) {
   return (
     <div className="cols">
       <div className="col">
-        <section className="card" aria-label="Dernier déploiement">
-          <Empty icon="up" title="Jamais déployé">
-            Lance le premier déploiement pour mettre {several ? "les services" : NOUNS[service.kind].the} en ligne.
-            <DeployButton all={several} />
-          </Empty>
-        </section>
+        <LastDeployment {...context} />
         {phone && <Sheet {...context} />}
         {several && <ServiceList {...context} />}
         {kinds.has("site") && <Branches {...context} />}

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Project } from "./api";
-import { deploymentOf, PROVIDERS, type Provider, STATUSES } from "./deployment";
+import { deploymentOf, PROVIDERS, type Provider, STATUSES, TONES } from "./deployment";
 import { addressOf, formatAgo, KIND_LABELS, mainService } from "./labels";
 import { Link } from "./router";
 import { Avatar, Dot, Icon, Pill, ProjectIcon, Tag } from "./ui";
@@ -30,14 +30,14 @@ export const ProviderTag = ({ provider }: { provider: Provider | null }) => (
 export const KindTags = ({ project }: { project: Pick<Project, "services"> }) =>
   [...new Set(project.services.map(({ kind }) => kind))].map((kind) => <Tag key={kind}>{KIND_LABELS[kind].name}</Tag>);
 
-export function StatusPill({ project }: { project: Pick<Project, "host"> }) {
+export function StatusPill({ project }: { project: Pick<Project, "host" | "services"> }) {
   const { status } = deploymentOf(project);
-  return <Pill tone={status === "never" ? "off" : status}>{STATUSES[status].name}</Pill>;
+  return <Pill tone={TONES[status]}>{STATUSES[status].name}</Pill>;
 }
 
-export function StatusDot({ project }: { project: Pick<Project, "host"> }) {
+export function StatusDot({ project }: { project: Pick<Project, "host" | "services"> }) {
   const { status } = deploymentOf(project);
-  return <Dot tone={status === "never" ? "off" : status} label={STATUSES[status].name} />;
+  return <Dot tone={TONES[status]} label={STATUSES[status].name} />;
 }
 
 type Shown = Pick<

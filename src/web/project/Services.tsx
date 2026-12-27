@@ -47,10 +47,10 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
   };
   const remove = async () => {
     setAsking(null);
-    const removed = await act(
-      () => removeService(project.id, service.id, service.name),
-      `${service.name} n'est plus dans le projet`,
-    );
+    const removed = await act(async () => {
+      const { left } = await removeService(project.id, service.id, service.name);
+      return left && "Retiré du site. Le compte n'est plus relié : supprime ce service aussi chez l'hébergeur.";
+    }, `${service.name} n'est plus dans le projet`);
     // Sur téléphone, l'écran du service retiré rend la place à la liste.
     if (removed && phone) onToggle();
   };
@@ -81,9 +81,9 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
         can={{ edit: edit && !busy, manage: manage && !busy }}
         tags={
           <>
-            {!phone && <StatusPill project={project} />}
+            {!phone && <StatusPill project={{ host: project.host, services: [service] }} />}
             {dirty && !open && <Pill tone="info">Non enregistré</Pill>}
-            {phone && <StatusDot project={project} />}
+            {phone && <StatusDot project={{ host: project.host, services: [service] }} />}
           </>
         }
       >
@@ -148,6 +148,7 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
           <p>
             Ses réglages sont effacés{address && ` et ${address} redevient disponible`}. Les autres services et ton
             dépôt ne changent pas.
+            {(service.status || service.url) && " Il est aussi supprimé chez l'hébergeur, avec ses variables."}
           </p>
         </Confirm>
       )}

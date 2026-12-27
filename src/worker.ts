@@ -1,3 +1,6 @@
+import { tidy } from "./core/deployments";
+import { trashLimit } from "./core/projects";
+import { hostAccess } from "./http/hosts";
 import { iconRequest, withPreview } from "./http/preview";
 import { handleApi, json } from "./http/router";
 import { redirectToHttps, withSecurityHeaders } from "./http/security";
@@ -22,5 +25,10 @@ export default {
     // Un onglet déjà ouvert y voit qu'une autre version est en ligne.
     secured.headers.set("X-Site-Commit", import.meta.env.VITE_COMMIT);
     return secured;
+  },
+
+  /** Chaque minute. */
+  async scheduled(_event, env): Promise<void> {
+    await tidy(env.DB, hostAccess(env), trashLimit());
   },
 } satisfies ExportedHandler<Env>;

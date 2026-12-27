@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { DESCRIPTION_MAX, KINDS, MAX_SERVICES, NAME_MAX } from "../../core/project-rules";
 import type { Project, Repository } from "../api";
-import { suggestHost } from "../deployment";
+import { PROVIDERS, suggestHost } from "../deployment";
 import { ICON_SCREEN, IconPicker, IconPreview } from "../IconPicker";
 import { DOMAIN, KIND_LABELS } from "../labels";
 import { BottomBar, usePhone, useTop } from "../phone";
@@ -447,7 +447,7 @@ const addressesOf = (draft: Draft) =>
 
 export const COMING = "Ce qui va se passer";
 
-/** Ce que fera « Créer le projet ». */
+/** Ce que fera le dernier bouton. */
 export function Coming({ draft }: { draft: Draft }) {
   const addresses = addressesOf(draft);
   const branch = draft.repository?.defaultBranch;
@@ -460,10 +460,9 @@ export function Coming({ draft }: { draft: Draft }) {
           : "Aucune adresse : le projet n'en a pas besoin"}
       </li>
       <li>
-        Premier build depuis la branche {branch},{" "}
-        {draft.host ? "quand tu lances le déploiement" : "une fois un hébergeur choisi"}
+        Premier build depuis la branche {branch}
+        {draft.host ? `, chez ${PROVIDERS[draft.host.id]}` : ", une fois un hébergeur choisi"}
       </li>
-      <li>Ensuite, chaque push sur {branch} redéploie tout seul</li>
     </ol>
   );
 }

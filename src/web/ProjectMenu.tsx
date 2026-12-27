@@ -1,16 +1,17 @@
 import type { Project } from "./api";
 import { deploymentOf } from "./deployment";
-import { addressOf, mainService } from "./labels";
+import { mainService, reachedAt } from "./labels";
 import { Popover } from "./Popover";
-import { Link } from "./router";
+import { askDeploy } from "./project/deploying";
+import { Link, navigate } from "./router";
 import { Icon } from "./ui";
 
 /** Le menu « ··· » d'un projet, le même en liste et en grille. */
 export function ProjectMenu({ project }: { project: Project }) {
   const page = `/projets/${project.id}`;
-  const address = addressOf(mainService(project));
+  const address = reachedAt(mainService(project));
   const { edit, manage, remove } = project.access;
-  const { provider, status } = deploymentOf(project);
+  const { status } = deploymentOf(project);
   return (
     <Popover label={`Actions sur ${project.name}`} button={<Icon name="more" />}>
       <Link className="mi" href={page}>
@@ -40,11 +41,19 @@ export function ProjectMenu({ project }: { project: Project }) {
         </Link>
       )}
       <hr />
-      <button type="button" className="mi" disabled={!provider || !edit}>
+      <button
+        type="button"
+        className="mi"
+        disabled={!project.host || !project.repository || !manage || status === "run"}
+        onClick={() => {
+          askDeploy(project.id);
+          navigate(page);
+        }}
+      >
         <Icon name="up" />
         Déployer
       </button>
-      <button type="button" className="mi" disabled={status !== "ok" || !edit}>
+      <button type="button" className="mi" disabled>
         <Icon name="pause" />
         Arrêter
       </button>

@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 import DATABASES from "./databases.json" with { type: "json" };
 import * as entrypoint from "./src/worker.ts" with { type: "cf-worker" };
 
@@ -22,6 +22,8 @@ export default defineConfig(({ mode }) => {
       workersDev: false,
       domains: [target === "preprod" ? "preprod.leroyaume.fun" : "leroyaume.fun"],
       previewUrls: false,
+      // Suit les déploiements en cours, même quand personne ne regarde.
+      triggers: [triggers.scheduled({ schedule: "* * * * *" })],
       observability: { enabled: true },
       assets: {
         notFoundHandling: "single-page-application",
