@@ -2130,7 +2130,7 @@ select.inp {
   .ico {
     width: 44px;
     height: 44px;
-    border-radius: var(--r);
+    border-radius: calc(var(--r-lg) / 2);
   }
   .ico.lg,
   .av.lg {
