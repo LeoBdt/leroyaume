@@ -16,7 +16,7 @@ import { ProjectMenu } from "./ProjectMenu";
 import { BottomBar, TopActions, TopIdentity, usePhone } from "./phone";
 import type { Context } from "./project/context";
 import { Domains } from "./project/Domains";
-import { DeniedBanner, DeployConfirm, DeployingContext, useDeploying } from "./project/deploying";
+import { DeniedBanner, DeployConfirm, DeployingContext, PushBanner, useDeploying } from "./project/deploying";
 import { Deployments, Logs, MainAction } from "./project/Hosting";
 import { Overview } from "./project/Overview";
 import { Services } from "./project/Services";
@@ -298,6 +298,7 @@ export function ProjectPage(props: {
       ) : (
         <>
           <DeniedBanner project={project} />
+          {(tab === "" || tab === "deploiements") && <PushBanner project={project} />}
           {!project.access.edit && (
             <p className="banner flex">
               <Icon name="eye" />

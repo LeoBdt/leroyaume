@@ -52,7 +52,7 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
   même domaine que le site, donc ils sont « même site » pour le navigateur. Trois protections
   obligatoires, à vérifier à chaque nouvelle route : cookie de session `__Host-` (`Secure`, `HttpOnly`,
   `SameSite=Lax`, sans attribut `Domain`) ; contrôle de l'en-tête `Origin` et jeton anti-falsification
-  sur toute requête qui modifie quelque chose ; confirmation humaine des actions destructrices, y
+  sur toute requête qui modifie quelque chose (seule exception : les annonces de GitHub, voir plus bas) ; confirmation humaine des actions destructrices, y
   compris quand un agent les demande. Aucune route de modification n'est fusionnée sans test de ces trois points.
 - Les sous-domaines réservés (`www`, `admin`, `mail`, `mcp`, `api-interne`…) sont refusés à la création.
 - Le site n'est pas indexé par les moteurs de recherche (`X-Robots-Tag: noindex` sur toute réponse).
@@ -92,13 +92,19 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
   L'effacer avant demande d'écrire son nom.
 - Un dépôt n'est rattaché à un projet que par quelqu'un qui peut y écrire, prouvé par sa liste GitHub de moins de
   24 heures. Le jeton GitHub qui sert à lire cette liste est révoqué aussitôt, jamais gardé.
-- La clé de l'application GitHub ouvre tous les dépôts où elle est installée. Elle ne sert qu'à deux choses, avec un
-  accès rendu dès la lecture finie : lire le code d'un seul dépôt, que la personne a prouvé pouvoir modifier, et
-  actualiser la liste d'une personne, sans accès au code. Pour actualiser, GitHub confirme chaque droit, et le compte
-  est reconnu à son identifiant, jamais à son nom, qui peut changer de main. En cas de doute, on repasse par GitHub.
+- La clé de l'application GitHub ouvre tous les dépôts où elle est installée. Elle ne sert qu'à trois choses, avec un
+  accès rendu dès la lecture finie : lire le code d'un seul dépôt, que la personne a prouvé pouvoir modifier ; savoir où
+  en sont la branche et la CI du dépôt d'un projet, après un push ; et actualiser la liste d'une personne, sans accès au
+  code. Pour actualiser, GitHub confirme chaque droit, et le compte est reconnu à son identifiant, jamais à son nom, qui
+  peut changer de main. En cas de doute, on repasse par GitHub.
 - Un projet se déploie avec l'application GitHub de son hébergeur, installée par le membre. Le site n'envoie jamais de code
   et ne demande pas d'accès au code pour ça. C'est lui qui décide quand déployer : le déploiement automatique de
-  l'hébergeur est coupé.
+  l'hébergeur est coupé avant chaque lancement.
+- À chaque push sur la branche du projet, le site déploie le commit que la CI a contrôlé, jamais un autre. Il attend GitHub
+  Actions, ne déploie pas après un échec, et ne déploie pas non plus s'il n'a pas le droit de lire la CI. Un service arrêté
+  ou jamais déployé n'est pas touché. Le déploiement compte au nom du propriétaire, avec ses droits du moment.
+- GitHub annonce les pushs sur `/api/github/webhook`, sans session ni origine : sa signature est contrôlée avant toute
+  lecture. Une annonce ne fait que désigner un dépôt. Le site relit tout chez GitHub avant d'agir.
 - Un projet tourne sur le compte de son propriétaire, même quand quelqu'un d'autre le déploie. Pour changer d'hébergeur ou
   céder un projet qui tourne sur un compte personnel, il faut d'abord l'en retirer.
 - Effacer un projet le supprime d'abord chez son hébergeur. Si l'hébergeur est en panne, la fiche reste ; si le compte n'est

@@ -107,8 +107,11 @@ export interface HostModule {
   expose(access: string, place: Place, service: string): Promise<string>;
   /** Branche le dépôt, ce qui lance un déploiement. Un push n'en lance pas d'autre. */
   connect(access: string, place: Place, service: string, plan: Plan): Promise<void>;
-  /** Déploie la dernière version de la branche, et renvoie l'identifiant du déploiement. */
-  launch(access: string, place: Place, service: string): Promise<string>;
+  /**
+   * Déploie ce commit, ou sans commit la dernière version de la branche, et renvoie l'identifiant du déploiement. Coupe
+   * d'abord le déploiement automatique de l'hébergeur, que quelqu'un a pu rallumer là-bas : le site est seul à décider.
+   */
+  launch(access: string, place: Place, service: string, commit: string | null): Promise<string>;
   /** Éteint une version en ligne, sans la perdre : `resume` la rallume telle quelle. L'état suit quelques secondes après. */
   pause(access: string, run: string): Promise<void>;
   resume(access: string, run: string): Promise<void>;

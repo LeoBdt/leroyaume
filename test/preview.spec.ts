@@ -40,6 +40,7 @@ for (const { environment, origin, image, mark, color } of SITES) {
     worker.fetch(
       new Request(origin + path, { headers: { "User-Agent": "Discordbot/2.0" } }) as Parameters<typeof worker.fetch>[0],
       { ...env, ENVIRONMENT: environment, ASSETS } as unknown as Env,
+      { waitUntil() {} } as unknown as ExecutionContext,
     );
   const read = async (path: string) => {
     const text = await (await visit(path)).text();

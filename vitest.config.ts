@@ -20,6 +20,7 @@ export default defineConfig(async () => {
             GITHUB_PRIVATE_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 })
               .privateKey.export({ type: "pkcs8", format: "der" })
               .toString("base64"),
+            GITHUB_WEBHOOK_SECRET: randomBytes(32).toString("hex"),
             RAILWAY_CLIENT_ID: "railway-de-test",
             RAILWAY_CLIENT_SECRET: "secret-railway-de-test",
             HOST_TOKENS_KEY: randomBytes(32).toString("base64"),

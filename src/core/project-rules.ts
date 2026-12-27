@@ -105,6 +105,24 @@ export function cleanFolder(value: unknown): string | null {
   return valid ? folder : null;
 }
 
+export const WATCH_MAX = 10;
+
+/** Dossiers ou fichiers surveillés, séparés par une virgule. Vide : tout le dépôt. `null` : l'un d'eux est mal formé. */
+export function cleanWatch(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > WATCH_MAX * 101) return null;
+  const paths = value
+    .split(",")
+    .map((path) => path.trim().replace(/^\/|\/\*{1,2}$/g, ""))
+    .filter(Boolean)
+    .map(cleanFolder);
+  if (paths.some((path) => !path) || paths.length > WATCH_MAX) return null;
+  return [...new Set(paths)].join(", ");
+}
+
+/** Un de ces fichiers est-il dans ce que le service surveille ? */
+export const changesService = (watch: string, files: readonly string[]): boolean =>
+  watch === "" || watch.split(", ").some((path) => files.some((file) => file === path || file.startsWith(`${path}/`)));
+
 /** Adresses gardées pour le site, le courrier, et tout nom qui pourrait servir à tromper un membre. */
 const RESERVED = new Set(
   `www admin administration root api api-interne mcp mail smtp imap pop pop3 webmail mx ftp ns ns1 ns2 dns

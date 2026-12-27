@@ -3,6 +3,7 @@ import {
   BUILD_COMMAND_MAX,
   cleanFolder,
   cleanText,
+  cleanWatch,
   type Kind,
   runsAlwaysOn,
   SERVICE_NAME_MAX,
@@ -22,6 +23,8 @@ export interface ServiceDraft {
   alwaysOn: boolean;
   folder: string;
   buildCommand: string;
+  /** Dossiers dont un changement redéploie le service. */
+  watch: string;
 }
 
 /** Choisir un type règle les deux propriétés qui en dépendent. */
@@ -35,6 +38,7 @@ export const newService = (name: string, kind: Kind, subdomain = ""): ServiceDra
   subdomain,
   folder: "",
   buildCommand: "",
+  watch: "",
 });
 
 export const ofProgram = ({ name, folder, kind, alwaysOn, build }: Program, subdomain: string): ServiceDraft => ({
@@ -53,6 +57,7 @@ export const ofService = (service: Service, suggestion: string): ServiceDraft =>
   alwaysOn: service.alwaysOn ?? false,
   folder: service.folder ?? "",
   buildCommand: service.buildCommand ?? "",
+  watch: service.watch ?? "",
 });
 
 /** Ce qui sera envoyé, sous la forme que le site attend. */
@@ -63,6 +68,7 @@ export const toServiceInput = (draft: ServiceDraft): ServiceInput => ({
   alwaysOn: draft.alwaysOn,
   folder: cleanFolder(draft.folder) ?? draft.folder,
   buildCommand: draft.buildCommand.trim() || null,
+  watch: cleanWatch(draft.watch) ?? draft.watch,
 });
 
 export interface ServiceProblems {
@@ -70,6 +76,7 @@ export interface ServiceProblems {
   subdomain: string | null;
   folder: string | null;
   buildCommand: string | null;
+  watch: string | null;
 }
 
 export function serviceProblems(
@@ -97,7 +104,10 @@ export function serviceProblems(
       draft.buildCommand.trim() && cleanText(draft.buildCommand, 1, BUILD_COMMAND_MAX) === null
         ? "Une seule ligne."
         : null,
+    watch: cleanWatch(draft.watch) === null ? WATCH_PROBLEM : null,
   };
 }
+
+export const WATCH_PROBLEM = "Des dossiers du dépôt, séparés par une virgule.";
 
 export const hasProblem = (problems: object): boolean => Object.values(problems).some(Boolean);

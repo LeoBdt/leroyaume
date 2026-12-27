@@ -44,9 +44,10 @@ import { closeSession, readSession, type Session } from "../core/sessions";
 import { parseVariable, parseVariableName, readVariables, removeVariable, setVariable } from "../core/variables";
 import { finishLogin, founders, redirect, startLogin } from "./auth";
 import { clearCookie, readCookie, SESSION_COOKIE } from "./cookies";
-import { finishGithub, startGithub } from "./github";
+import { finishGithub, githubKey, startGithub } from "./github";
 import { finishHost, hostAccess, parseShared, startHost } from "./hosts";
 import { isAllowedOrigin, isSafeMethod } from "./security";
+import { receiveNotice } from "./webhook";
 
 /** Façade HTTP : traduit une requête en appel au cœur, sans logique métier. */
 
@@ -269,7 +270,7 @@ async function handleGithub(request: Request, env: Env, route: string, member: M
   if (inspected) {
     // Chaque lecture appelle GitHub plusieurs fois.
     if (!(await env.CHANGE_LIMIT.limit({ key: `inspect:${member.id}` })).success) throw new Refusal("too_many");
-    const key = { clientId: env.GITHUB_CLIENT_ID, privateKey: env.GITHUB_PRIVATE_KEY };
+    const key = githubKey(env);
     if (icon) {
       const path = new URL(request.url).searchParams.get("path") ?? "";
       const { type, image } = await readRepositoryIcon(env.DB, key, member, Number(inspected), path);
@@ -283,7 +284,7 @@ async function handleGithub(request: Request, env: Env, route: string, member: M
     return json({ url }, 200, { "Set-Cookie": cookie });
   }
   if (route === "POST /api/github/refresh") {
-    const key = { clientId: env.GITHUB_CLIENT_ID, privateKey: env.GITHUB_PRIVATE_KEY };
+    const key = githubKey(env);
     return refreshGithub(env.DB, key, member).then(() => json({ ok: true }));
   }
   if (route === "DELETE /api/github") return disconnectGithub(env.DB, member).then(() => json({ ok: true }));
@@ -342,9 +343,15 @@ async function handlePrivate(request: Request, env: Env, route: string, session:
   throw new Refusal("not_found");
 }
 
-export async function handleApi(request: Request, env: Env): Promise<Response> {
-  if (!isAllowedOrigin(request)) return json({ error: "origin_refused" }, 403);
+export async function handleApi(
+  request: Request,
+  env: Env,
+  later: (work: Promise<unknown>) => void,
+): Promise<Response> {
   const route = `${request.method} ${new URL(request.url).pathname}`;
+  // GitHub n'a ni session ni origine : sa signature est contrôlée à la place.
+  if (route === "POST /api/github/webhook") return receiveNotice(request, env, later);
+  if (!isAllowedOrigin(request)) return json({ error: "origin_refused" }, 403);
   try {
     const open = await handlePublic(request, env, route);
     if (open) return open;

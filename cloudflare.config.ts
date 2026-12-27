@@ -49,6 +49,7 @@ export default defineConfig(({ mode }) => {
         DISCORD_GUILD_ID: bindings.secret(),
         GITHUB_CLIENT_SECRET: bindings.secret(),
         GITHUB_PRIVATE_KEY: bindings.secret(), // format PKCS#8, en base64
+        GITHUB_WEBHOOK_SECRET: bindings.secret(), // signe les annonces de push envoyées par GitHub
         // Application du site chez Railway. Sans identifiant, relier un compte Railway reste indisponible.
         RAILWAY_CLIENT_ID: bindings.text("rlwy_oaci_c0hDLnC5n7VDlLnldlSHcsGa"),
         RAILWAY_CLIENT_SECRET: bindings.secret(),
