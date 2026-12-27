@@ -1235,6 +1235,15 @@ kbd {
 .col > .grow ~ :last-child {
   flex: none;
 }
+/* À côté d'un formulaire plus long que lui, le résumé garde sa hauteur et suit le défilement. */
+.col.follow {
+  align-self: start;
+  position: sticky;
+  top: 13px;
+}
+.col.follow > * {
+  flex: none;
+}
 .pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1374,7 +1383,76 @@ ul.opts {
 }
 .opt.still {
   cursor: default;
-  opacity: 0.75;
+}
+.others {
+  list-style: none;
+  padding: 0 13px;
+  margin-top: 13px;
+}
+.others li {
+  display: grid;
+  grid-template-columns: 178px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  padding: 8px 0;
+  color: var(--soft);
+}
+.others li + li {
+  border-top: 1px solid var(--line);
+}
+.others small {
+  font-size: 13px;
+}
+.accounts {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+}
+.accounts > .btn {
+  justify-self: start;
+}
+.account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 13px;
+  width: 100%;
+  min-height: 55px;
+  border: 1px solid var(--line);
+  /* À plus d'un rayon du bord de sa carte : la moitié de son rayon. */
+  border-radius: calc(var(--r) / 2);
+  padding: 8px 13px;
+  background: var(--surface);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.account .t {
+  display: grid;
+  min-width: 0;
+}
+.account strong {
+  color: var(--ink);
+}
+.account small {
+  font-size: 13px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+button.account {
+  cursor: pointer;
+}
+button.account:hover:enabled {
+  border-color: var(--line-2);
+}
+.account[aria-pressed="true"] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+button.account:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 .host::before {
   content: "";
@@ -1423,6 +1501,33 @@ ul.opts {
 }
 .icons .opt > span:last-child {
   max-width: 100%;
+}
+.arrival {
+  position: relative;
+  display: grid;
+  flex: none;
+}
+.arrival.waiting .ico {
+  opacity: 0;
+}
+.arrival.waiting::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 21px;
+  height: 21px;
+  margin: auto;
+  border: 2px solid var(--line);
+  border-top-color: var(--soft);
+  border-radius: 50%;
+  animation:
+    appear 0.2s 0.2s backwards,
+    turn 0.8s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
 }
 .icons .ico {
   color: #fff;
@@ -1547,6 +1652,10 @@ ul.opts {
 }
 .section-head {
   margin-top: 21px;
+}
+.section-head.parted {
+  padding-top: 21px;
+  border-top: 1px solid var(--line);
 }
 .todo li {
   display: flex;
@@ -1715,6 +1824,9 @@ ul.opts {
   font-size: 13px;
   font-weight: 500;
   color: var(--ink-2);
+}
+p.legend {
+  margin-bottom: 5px;
 }
 .field .hint:empty {
   display: none;
@@ -2185,6 +2297,21 @@ select.inp {
     width: 100%;
     border-radius: var(--r);
   }
+  .accounts > .btn {
+    justify-self: stretch;
+  }
+  /* Sur téléphone, le genre d'hébergeur passe sous son nom. */
+  .others li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 13px;
+  }
+  .others small {
+    grid-row: 2;
+  }
+  .others .pill {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
   .seg button {
     min-height: 44px;
     padding: 8px;
@@ -2607,6 +2734,13 @@ select.inp {
   .phone .step-body > .hint,
   .wizard > .status {
     padding: 0 8px;
+  }
+  /* Les cartes séparent déjà les réglages : ni trait, ni double marge. */
+  .section-head.parted {
+    border-top: 0;
+  }
+  .section-head.parted .card-head {
+    margin-bottom: 0;
   }
   .phone .step-body .field > label,
   .phone .step-body .field > .hint {

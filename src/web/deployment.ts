@@ -21,6 +21,9 @@ export const HOSTS = [
 ] as const;
 export type HostId = (typeof HOSTS)[number]["id"];
 
+/** Le compte qui fait tourner un projet, tel qu'on le nomme. */
+export const accountName = (shared: boolean) => (shared ? "Compte du Royaume" : "Mon compte");
+
 /** Hébergeur conseillé d'après ce que contient le dépôt. */
 export function suggestHost(stack: readonly string[], alwaysOn: boolean): HostId {
   if (alwaysOn || stack.includes(DOCKER)) return "railway";
@@ -43,5 +46,8 @@ export interface Deployment {
   status: Status;
 }
 
-/** Un projet sans hébergeur n'a jamais été déployé. */
-export const deploymentOf = (_project: Pick<Project, "id">): Deployment => ({ provider: null, status: "never" });
+/** Rien n'est encore mis en ligne depuis le site : un projet n'a jamais été déployé. */
+export const deploymentOf = (project: Pick<Project, "host">): Deployment => ({
+  provider: project.host?.id ?? null,
+  status: "never",
+});

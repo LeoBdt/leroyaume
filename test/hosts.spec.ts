@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { openHostAccess } from "../src/core/host-access";
 import { sealPlace } from "../src/core/host-accounts";
 import { seal, unseal } from "../src/core/seal";
 import { sha256 } from "../src/core/sessions";
@@ -17,17 +18,30 @@ function fakeRailway({
   profile = {},
   workspaces = [],
   status = 200,
+  renewal,
 }: {
   token?: object;
   profile?: object;
   workspaces?: string[];
   status?: number;
+  /** Réponse à un renouvellement, ou ce qu'il attend avant de répondre. */
+  renewal?: Response | Promise<unknown>;
 } = {}) {
   const requests: { url: string; body: string; authorization: string | null }[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const request = new Request(input as RequestInfo, init as RequestInit);
     const { url } = request;
     requests.push({ url, body: await request.text(), authorization: request.headers.get("Authorization") });
+    if (url.endsWith("/oauth/token") && requests.at(-1)?.body.includes("grant_type=refresh_token")) {
+      if (renewal instanceof Response) return renewal.clone();
+      await renewal;
+      const turn = requests.filter(({ body }) => body.includes("grant_type=refresh_token")).length;
+      return Response.json({
+        access_token: `acces-court-${turn}`,
+        refresh_token: `${TOKEN}-${turn}`,
+        expires_in: 3600,
+      });
+    }
     if (url.endsWith("/oauth/token")) {
       return Response.json({ access_token: "acces-court-de-test", refresh_token: TOKEN, ...token }, { status });
     }
@@ -62,7 +76,7 @@ async function link(who: Person, shared = false) {
 
 interface Listed {
   ready: boolean;
-  mine: { label: string } | null;
+  mine: { label: string; lost: boolean } | null;
   shared?: { label: string } | null;
 }
 const read = async (who: Person) => ((await (await who.get("/api/hosts")).json()) as { hosts: [Listed] }).hosts[0];
@@ -88,6 +102,7 @@ describe("départ vers l'hébergeur", () => {
     expect(url.origin + url.pathname).toBe("https://backboard.railway.com/oauth/auth");
     expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/railway/callback`);
     expect(url.searchParams.get("prompt")).toBe("consent");
+    expect(url.searchParams.get("scope")?.split(" ")).toContain("workspace:admin");
     const [stored, verifier = ""] = setCookie.replace("__Host-hebergeur=", "").split(".");
     expect(stored).toBe(state);
     expect(url.searchParams.get("code_challenge")).toBe(await sha256(verifier));
@@ -232,5 +247,169 @@ describe("compte commun", () => {
     const answer = await finish(chief, forged, `code=abc&state=${personal.state}`);
     expect(answer.headers.get("Location")).toContain("railway=panne");
     expect(await env.DB.prepare("SELECT id FROM host_accounts WHERE member_id IS NULL").first()).toBeNull();
+  });
+});
+
+describe("renouvellement de l'accès", () => {
+  const ACCESS = {
+    apps: { railway: { clientId: "client-de-test", clientSecret: "secret-railway-de-test" } },
+    key: env.HOST_TOKENS_KEY,
+  };
+  const open = (who: Person, memberId: string | null = who.id, pause: Promise<unknown> = Promise.resolve()) =>
+    openHostAccess(env.DB, ACCESS, { host: "railway", memberId, actorId: who.id }, () => pause);
+  const renewals = <Sent extends { body: string }>(requests: Sent[]) =>
+    requests.filter(({ body }) => body.includes("grant_type=refresh_token"));
+  const stored = (who: Person) =>
+    env.DB.prepare("SELECT * FROM host_accounts WHERE member_id = ?").bind(who.id).first<Record<string, unknown>>();
+
+  it("échange l'accès durable une fois, puis réutilise l'accès court", async () => {
+    const who = await signIn();
+    const requests = fakeRailway();
+    await link(who);
+    expect(await open(who)).toBe("acces-court-1");
+    expect(await open(who)).toBe("acces-court-1");
+    expect(renewals(requests)).toHaveLength(1);
+    expect(renewals(requests)[0]?.body).toContain(`refresh_token=${TOKEN}`);
+    expect(renewals(requests)[0]?.authorization).toMatch(/^Basic /);
+    // L'accès durable remplacé et l'accès court sont gardés chiffrés.
+    const row = await stored(who);
+    expect(await unseal(env.HOST_TOKENS_KEY, sealPlace("railway", who.id), String(row?.token))).toBe(`${TOKEN}-1`);
+    expect(JSON.stringify(row)).not.toContain("acces-court");
+    expect(JSON.stringify(row)).not.toContain(TOKEN);
+  });
+
+  it("ne présente jamais deux fois le même accès durable, même pour des demandes simultanées", async () => {
+    const who = await signIn();
+    let release = () => {};
+    const answered = new Promise<void>((resolve) => (release = resolve));
+    const requests = fakeRailway({ renewal: answered });
+    await link(who);
+    // Les demandes qui trouvent l'échange réservé patientent jusqu'à la réponse de l'hébergeur.
+    const all = Promise.all([1, 2, 3].map(() => open(who, who.id, answered)));
+    await vi.waitFor(() => expect(renewals(requests)).toHaveLength(1));
+    release();
+    expect(await all).toEqual(["acces-court-1", "acces-court-1", "acces-court-1"]);
+    expect(renewals(requests)).toHaveLength(1);
+  });
+
+  it("renouvelle quand l'accès court arrive à sa fin, avec le nouvel accès durable", async () => {
+    const who = await signIn();
+    const requests = fakeRailway();
+    await link(who);
+    await open(who);
+    await env.DB.prepare("UPDATE host_accounts SET access_until = ? WHERE member_id = ?")
+      .bind(Date.now() + 30_000, who.id)
+      .run();
+    expect(await open(who)).toBe("acces-court-2");
+    expect(renewals(requests)[1]?.body).toContain(`refresh_token=${TOKEN}-1`);
+  });
+
+  it("marque le compte à relier quand l'hébergeur refuse l'accès, sans le redemander", async () => {
+    const who = await signIn();
+    const requests = fakeRailway({ renewal: Response.json({ error: "invalid_grant" }, { status: 400 }) });
+    await link(who);
+    await expect(open(who)).rejects.toMatchObject({ code: "host_relink" });
+    await expect(open(who)).rejects.toMatchObject({ code: "host_relink" });
+    expect(renewals(requests)).toHaveLength(1);
+    expect((await read(who)).mine).toMatchObject({ lost: true });
+    expect(await rows("audit_log")).toContain("host.lost");
+    // Relier de nouveau répare le compte.
+    vi.restoreAllMocks();
+    fakeRailway();
+    await link(who);
+    expect((await read(who)).mine).toMatchObject({ lost: false });
+    expect(await open(who)).toBe("acces-court-1");
+  });
+
+  it("garde le compte quand l'hébergeur est en panne ou refuse le secret du site", async () => {
+    const who = await signIn();
+    for (const renewal of [
+      Response.json({ error: "server_error" }, { status: 503 }),
+      Response.json({ error: "invalid_client" }, { status: 401 }),
+      Response.json({ error: "invalid_request" }, { status: 400 }),
+      new Response("<html>", { status: 200 }),
+    ]) {
+      vi.restoreAllMocks();
+      fakeRailway({ renewal });
+      await link(who);
+      await expect(open(who)).rejects.toMatchObject({ code: "host_down" });
+      expect(await stored(who)).toMatchObject({ lost_at: null, renewing_until: 0 });
+    }
+    vi.restoreAllMocks();
+    fakeRailway();
+    expect(await open(who)).toBe("acces-court-1");
+  });
+
+  it("refuse sans compte relié, et pour un membre suspendu", async () => {
+    const [who, chief] = [await signIn(), await signIn("fullonce")];
+    const requests = fakeRailway();
+    await expect(open(who)).rejects.toMatchObject({ code: "host_missing" });
+    await expect(open(chief, null)).rejects.toMatchObject({ code: "host_missing" });
+    await link(who);
+    await env.DB.prepare("UPDATE members SET suspended_at = ? WHERE id = ?").bind(Date.now(), who.id).run();
+    await expect(open(who)).rejects.toMatchObject({ code: "host_missing" });
+    expect(renewals(requests)).toHaveLength(0);
+    await link(chief, true);
+    expect(await open(chief, null)).toBe("acces-court-1");
+  });
+});
+
+describe("hébergeur d'un projet", () => {
+  const SERVICE = { name: "site", kind: "site", subdomain: null };
+  let count = 0;
+  const create = (who: Person, host: unknown) =>
+    call("/api/projects", {
+      method: "POST",
+      headers: who.headers,
+      body: JSON.stringify({ name: `Projet ${++count}`, services: [SERVICE], ...(host !== undefined && { host }) }),
+    });
+  const hostOf = async (response: Response) => ((await response.json()) as { project: { host: unknown } }).project.host;
+
+  it("se crée sans hébergeur, ou sur le compte relié de la personne", async () => {
+    const who = await signIn();
+    fakeRailway();
+    expect(await hostOf(await create(who, undefined))).toBeNull();
+    const refused = await create(who, { id: "railway", shared: false });
+    expect([refused.status, await errorOf(refused)]).toEqual([409, "host_missing"]);
+    await link(who);
+    const created = await create(who, { id: "railway", shared: false });
+    expect(created.status).toBe(201);
+    expect(await hostOf(created)).toEqual({ id: "railway", shared: false });
+    // Les autres membres voient où il tourne, pas le compte de qui.
+    const seen = (await (await (await signIn()).get("/api/projects")).json()) as { projects: { host: unknown }[] };
+    expect(seen.projects.map(({ host }) => host)).toContainEqual({ id: "railway", shared: false });
+    expect(await rows("audit_log")).toContain("host_missing");
+  });
+
+  it("refuse le compte d'un autre, un compte à relier et un choix mal formé", async () => {
+    const [who, other] = [await signIn(), await signIn()];
+    fakeRailway();
+    await link(other);
+    expect(await errorOf(await create(who, { id: "railway", shared: false }))).toBe("host_missing");
+    await link(who);
+    await env.DB.prepare("UPDATE host_accounts SET lost_at = 1 WHERE member_id = ?").bind(who.id).run();
+    expect(await errorOf(await create(who, { id: "railway", shared: false }))).toBe("host_relink");
+    for (const host of [
+      { id: "ailleurs", shared: false },
+      { id: "railway" },
+      { id: "railway", shared: 1 },
+      "railway",
+    ]) {
+      expect(await errorOf(await create(who, host))).toBe("invalid");
+    }
+    expect(await errorOf(await create(who, { id: "railway", shared: false, memberId: other.id }))).toBe("invalid");
+  });
+
+  it("réserve le compte commun à qui en a le droit", async () => {
+    const [who, admonce, chief] = [await signIn(), await signIn("admonce"), await signIn("fullonce")];
+    fakeRailway();
+    const shared = { id: "railway", shared: true };
+    await unlink(chief, true);
+    expect(await errorOf(await create(admonce, shared))).toBe("host_missing");
+    await link(chief, true);
+    const refused = await create(who, shared);
+    expect([refused.status, await errorOf(refused)]).toEqual([403, "forbidden"]);
+    expect(await hostOf(await create(admonce, shared))).toEqual(shared);
+    expect(await hostOf(await create(chief, shared))).toEqual(shared);
   });
 });

@@ -1,5 +1,7 @@
 import { type Activity, type AuditEntry, auditStatement, type Guard, listProjectActivity } from "./audit";
 import { linkRepository } from "./github";
+import { hostRefusal, USABLE_ACCOUNT } from "./host-accounts";
+import { type HostId, isHostId } from "./hosts";
 import { findMember, type Member } from "./members";
 import {
   type Access,
@@ -52,6 +54,8 @@ export interface Project {
   /** Rôle de la personne qui regarde, si elle est dans l'équipe. */
   role: ProjectRole | null;
   access: Access;
+  /** Où il tourne, ou `null` tant qu'aucun hébergeur n'est choisi. */
+  host: HostChoice | null;
   /** Absent si la personne ne voit que la fiche de base. */
   repository?: string | null;
   /** Absents dans le même cas. */
@@ -78,6 +82,12 @@ export interface ProjectInput extends ProjectSettings {
   private: boolean;
 }
 
+/** Un hébergeur, et le compte qui s'en charge : celui du propriétaire, ou le compte commun du Royaume. */
+export interface HostChoice {
+  id: HostId;
+  shared: boolean;
+}
+
 interface Row {
   id: string;
   name: string;
@@ -97,6 +107,8 @@ interface Row {
   previews: number;
   announce: number;
   team_role: TeamRole | null;
+  host: string | null;
+  host_shared: number;
 }
 
 const SELECT = `SELECT p.*, o.display_name AS owner_name, ${SELECT_SERVICES} AS services,
@@ -130,6 +142,7 @@ function toProject(row: Row, viewer: Member): Project {
     deletedAt: row.deleted_at,
     role,
     access,
+    host: isHostId(row.host) ? { id: row.host, shared: row.host_shared === 1 } : null,
     ...(access.details && {
       repository: row.repository,
       settings: {
@@ -236,10 +249,17 @@ export function parseProjectChange(input: unknown): Partial<ProjectInput> {
 }
 
 /** Un projet à créer, avec ses services. */
-export type NewProject = ProjectInput & { services: ServiceInput[] };
+export type NewProject = ProjectInput & { services: ServiceInput[]; host: HostChoice | null };
+
+function parseHost(input: unknown): HostChoice | null {
+  if (input === undefined || input === null) return null;
+  const { id, shared, ...rest } = input as { id?: unknown; shared?: unknown };
+  if (!isHostId(id) || typeof shared !== "boolean" || Object.keys(rest).length > 0) throw new Refusal("invalid");
+  return { id, shared };
+}
 
 export function parseProjectInput(input: unknown): NewProject {
-  const { services, ...card } = (input ?? {}) as { services?: unknown };
+  const { services, host, ...card } = (input ?? {}) as { services?: unknown; host?: unknown };
   const { name, ...rest } = parseProjectChange(card);
   if (name === undefined) throw new Refusal("invalid");
   return {
@@ -253,6 +273,7 @@ export function parseProjectInput(input: unknown): NewProject {
     ...rest,
     name,
     services: parseServices(services),
+    host: parseHost(host),
   };
 }
 
@@ -283,13 +304,20 @@ export async function createProject(db: D1Database, actor: Member, input: NewPro
     await logRefusal(db, entry, "repository_unavailable");
     throw new Refusal("repository_unavailable");
   }
+  const { services, host, ...card } = input;
+  const refused = host && (await hostRefusal(db, actor, host));
+  if (refused) {
+    await logRefusal(db, { ...entry, detail: { host: host.id, shared: host.shared } }, refused);
+    throw new Refusal(refused);
+  }
   const revision = crypto.randomUUID();
   // La limite est comptée dans la même requête : deux créations simultanées ne la dépassent pas. La corbeille
   // compte aussi, sinon créer puis supprimer en boucle bloquerait autant d'adresses qu'on veut.
   const now = Date.now();
-  const { services, ...card } = input;
   const columns = Object.entries({
     ...toColumns(card),
+    host: host?.id ?? null,
+    host_shared: host?.shared ? 1 : 0,
     kind: services[0]?.kind ?? null,
     ...link,
     id,
@@ -306,7 +334,8 @@ export async function createProject(db: D1Database, actor: Member, input: NewPro
         `INSERT INTO projects (${columns.map(([column]) => column).join(", ")})
          SELECT ${columns.map(() => "?").join(", ")}
          WHERE EXISTS (SELECT 1 FROM members WHERE id = ? AND revision = ?)
-           AND (? OR (SELECT count(*) FROM projects WHERE owner_id = ?) < ?)`,
+           AND (? OR (SELECT count(*) FROM projects WHERE owner_id = ?) < ?)
+           AND (? IS NULL OR EXISTS (${USABLE_ACCOUNT}))`,
       )
       .bind(
         ...columns.map(([, value]) => value),
@@ -315,6 +344,9 @@ export async function createProject(db: D1Database, actor: Member, input: NewPro
         actor.founder ? 1 : 0,
         actor.id,
         actor.projectLimit,
+        host?.id ?? null,
+        host?.id ?? null,
+        host?.shared ? null : actor.id,
       ),
     auditStatement(db, { ...entry, projectId: id, outcome: "ok" }, { table: "projects", id, revision }),
     ...services.map((service) => insertService(db, service, { id, revision })),

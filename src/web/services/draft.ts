@@ -8,7 +8,6 @@ import {
   SERVICE_NAME_MAX,
 } from "../../core/project-rules";
 import type { Project, Service, ServiceInput } from "../api";
-import { KIND_LABELS } from "../labels";
 import { subdomainMessage } from "../subdomain";
 
 /** Un service en cours de saisie, à la création d'un projet comme dans ses réglages. */
@@ -19,6 +18,7 @@ export interface ServiceDraft {
   kind: Kind;
   reachable: boolean;
   subdomain: string;
+  /** Garde un processus allumé. Déduit du type et du dépôt, jamais demandé. */
   alwaysOn: boolean;
   folder: string;
   buildCommand: string;
@@ -101,7 +101,3 @@ export function serviceProblems(
 }
 
 export const hasProblem = (problems: object): boolean => Object.values(problems).some(Boolean);
-
-export const runsLine = (alwaysOn: boolean | undefined) => (alwaysOn ? "tourne en continu" : "démarre à la demande");
-export const typeLine = ({ kind, alwaysOn }: Pick<ServiceDraft, "kind" | "alwaysOn">) =>
-  `${KIND_LABELS[kind].name} · ${runsLine(alwaysOn)}`;

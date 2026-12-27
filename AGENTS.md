@@ -40,6 +40,8 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
 - Un compte d'hébergeur se relie en passant par l'hébergeur : son mot de passe n'est jamais demandé. L'accès reçu est la
   seule exception à la règle suivante : il y en a un par membre, donc il est dans la base, chiffré avec une clé qui n'est
   que dans le coffre. Il n'est jamais renvoyé, ni écrit dans un journal.
+- Supprimer un projet chez Railway exige un accès administrateur à l'espace de travail. Une fenêtre le dit avant de
+  partir relier le compte. Le site n'agit que sur les projets qu'il a créés, jamais sur le reste de l'espace.
 - Les secrets du site (clé de chiffrement des accès, clé de l'application GitHub, secret Discord) vivent dans
   le coffre de secrets de la plateforme, jamais dans la base ni dans le code, avec le périmètre minimal.
 - Chaque nouvelle dépendance se justifie dans la PR (ce qu'elle remplace, qui la maintient). Préférer
@@ -78,7 +80,8 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
 - Un projet est visible par défaut : les autres membres en voient la fiche de base, jamais le dépôt, l'équipe ni
   l'activité. Un projet privé répond comme un projet qui n'existe pas, et son nom est caché dans le journal.
 - Un projet a de un à dix services : les programmes de son dépôt mis en ligne séparément (un site, une API, un bot),
-  chacun avec son type, son adresse, son dossier et sa construction. L'équipe, la visibilité, la branche et la
+  chacun avec son type, son adresse, son dossier et sa construction. Garder un processus allumé se déduit du type et du
+  dépôt : on ne le demande pas. L'équipe, la visibilité, la branche et la
   suppression restent communes au projet. Avec un seul service, l'interface n'en parle pas.
 - La détection (`src/core/detect.ts`) propose les services d'après les fichiers du dépôt, et la personne décide. Une
   nouvelle organisation de dépôt s'ajoute avec son cas dans `test/detect.spec.ts`.
@@ -109,13 +112,14 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
 - Sur téléphone, l'information passe avant les réglages, et les actions dangereuses en dernier. La personne ou le projet
   affiché reste visible en haut quand on défile, et l'action principale reste accessible, clavier ouvert compris.
 - Une page se dessine sans attendre le serveur. Aucun bloc gris pendant un chargement : rien d'abord, puis
-  « Chargement… » après une seconde.
+  « Chargement… » après une seconde. Une image qui vient d'ailleurs montre un petit rond qui tourne en l'attendant.
 
 ### Mise en page (règles strictes)
 
 - Une page suit toujours le même ordre : en-tête, bannière, onglets, chiffres, contenu. Les cartes de
   chiffres sont identiques entre elles et toujours placées juste sous l'en-tête (ou les onglets).
-- Dans une rangée, toutes les cartes ont le même haut et le même bas. On dispose avec le gabarit
+- Dans une rangée, toutes les cartes ont le même haut et le même bas, sauf le résumé à côté d'un long formulaire : il
+  garde sa hauteur et suit le défilement (`.follow`). On dispose avec le gabarit
   (`.stats`, `.cols`, `.col`, `.pair`), jamais avec une grille improvisée dans un écran.
 - Une page porte son nom : Projets montre les projets en pleine largeur, pas un tableau de bord.
 - Aucun texte sous 13 px (12 px pour les étiquettes en chasse fixe). Le gris sert au secondaire seulement.

@@ -15,7 +15,7 @@ const RESULTS: Record<string, string> = {
 };
 
 /** Message laissé dans l'adresse au retour de l'hébergeur. */
-function readResult(): string | null {
+export function readResult(): string | null {
   const query = new URLSearchParams(location.search);
   const result = HOSTS.map(({ id }) => query.get(id)).find((value) => value !== null);
   return result ? (RESULTS[result] ?? null) : null;
@@ -77,6 +77,46 @@ function Unlink(props: { host: Host; shared: boolean; onConfirm: () => void; onC
   );
 }
 
+/** Avant de partir chez l'hébergeur : ce que le site lui demande, et ce qu'il en fait. */
+export function LinkConfirm(props: { host: Host; shared: boolean; onConfirm: () => void; onClose: () => void }) {
+  const { name } = props.host;
+  return (
+    <Confirm
+      title={props.shared ? `Relier un compte ${name} au Royaume ?` : `Relier ton compte ${name} ?`}
+      action={`Continuer vers ${name}`}
+      onConfirm={() => {
+        props.onClose();
+        props.onConfirm();
+      }}
+      onClose={props.onClose}
+    >
+      <p>
+        {name} va te demander un <strong>accès administrateur</strong> aux espaces que tu choisis.
+      </p>
+      <ul className="steps">
+        <li>Il sert à créer, déployer et supprimer les projets. Sans lui, le site ne peut rien supprimer.</li>
+        <li>Il couvre tout l'espace, mais le site n'agit que sur les projets créés depuis le Royaume.</li>
+        <li>Tu peux délier le compte à tout moment.</li>
+      </ul>
+      {props.shared && (
+        <p>
+          Ce compte servira aux projets du Royaume, et c'est lui qui les paiera. Pour tes propres projets, relie ton
+          compte depuis ta fiche.
+        </p>
+      )}
+    </Confirm>
+  );
+}
+
+type Account = NonNullable<Host["mine"]>;
+
+/** Un compte dont l'hébergeur a coupé l'accès se relie de nouveau, à la place de l'ancien. */
+const isLinked = (account: Account | null | undefined) => Boolean(account && !account.lost);
+const describe = (account: Account) =>
+  account.lost
+    ? `${account.label} : accès perdu, à relier de nouveau`
+    : `${account.label}, relié ${formatAgo(account.linkedAt)}`;
+
 /** Relier ou délier. Un hébergeur que le site ne sait pas encore piloter reste grisé. */
 function Action(props: {
   host: Host | undefined;
@@ -101,7 +141,7 @@ function Action(props: {
       disabled={busy || !host?.ready}
       onClick={() => host && props.onLink(host)}
     >
-      <Icon name="plug" />
+      <Icon name="link" />
       Relier
     </button>
   );
@@ -111,6 +151,7 @@ function Action(props: {
 export function HostAccountsCard() {
   const { hosts, error, busy, connect, disconnect } = useHosts(false);
   const [leaving, setLeaving] = useState<Host | null>(null);
+  const [joining, setJoining] = useState<Host | null>(null);
   return (
     <section className="card" aria-labelledby="hosts-title">
       <CardHead id="hosts-title" title="Mes comptes d'hébergeur" />
@@ -122,14 +163,20 @@ export function HostAccountsCard() {
             <li key={host.id}>
               <div className="t">
                 <strong className={`host ${host.id}`}>{host.name}</strong>
-                <small>
-                  {host.mine ? `${host.mine.label}, relié ${formatAgo(host.mine.linkedAt)}` : "Aucun compte"}
-                </small>
+                <small>{host.mine ? describe(host.mine) : "Aucun compte"}</small>
               </div>
-              <Action host={host} linked={host.mine !== null} busy={busy} onLink={connect} onUnlink={setLeaving} />
+              <Action host={host} linked={isLinked(host.mine)} busy={busy} onLink={setJoining} onUnlink={setLeaving} />
             </li>
           ))}
         </ul>
+      )}
+      {joining && (
+        <LinkConfirm
+          host={joining}
+          shared={false}
+          onConfirm={() => connect(joining)}
+          onClose={() => setJoining(null)}
+        />
       )}
       {leaving && (
         <Unlink host={leaving} shared={false} onConfirm={() => disconnect(leaving)} onClose={() => setLeaving(null)} />
@@ -153,7 +200,7 @@ export function Integrations() {
       action: (
         <Action
           host={host}
-          linked={account !== null}
+          linked={isLinked(account)}
           busy={busy}
           strong={!phone}
           onLink={setJoining}
@@ -175,7 +222,7 @@ export function Integrations() {
               <li key={id}>
                 <div className="t">
                   <strong className={`host ${id}`}>{name}</strong>
-                  <small>{account ? `${account.label}, relié ${formatAgo(account.linkedAt)}` : kind}</small>
+                  <small>{account ? describe(account) : kind}</small>
                 </div>
                 {action}
               </li>
@@ -189,7 +236,9 @@ export function Integrations() {
             <section className="card integration" key={id} aria-label={name}>
               <div className="between">
                 <strong className={`host ${id}`}>{name}</strong>
-                <Pill tone={account ? "ok" : "off"}>{account ? "Relié" : "Non relié"}</Pill>
+                <Pill tone={!account ? "off" : account.lost ? "bad" : "ok"}>
+                  {!account ? "Non relié" : account.lost ? "À relier" : "Relié"}
+                </Pill>
               </div>
               <p>{kind}</p>
               <div className="between">
@@ -201,20 +250,7 @@ export function Integrations() {
         </div>
       )}
       {joining && (
-        <Confirm
-          title={`Relier un compte ${joining.name} au Royaume ?`}
-          action="Relier"
-          onConfirm={() => {
-            setJoining(null);
-            connect(joining);
-          }}
-          onClose={() => setJoining(null)}
-        >
-          <p>
-            Ce compte servira aux projets du Royaume, et c'est lui qui les paiera. Pour tes propres projets, relie ton
-            compte depuis ta fiche.
-          </p>
-        </Confirm>
+        <LinkConfirm host={joining} shared onConfirm={() => connect(joining)} onClose={() => setJoining(null)} />
       )}
       {leaving && (
         <Unlink host={leaving} shared onConfirm={() => disconnect(leaving)} onClose={() => setLeaving(null)} />

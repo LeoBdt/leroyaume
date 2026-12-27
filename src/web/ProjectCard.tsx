@@ -30,17 +30,20 @@ export const ProviderTag = ({ provider }: { provider: Provider | null }) => (
 export const KindTags = ({ project }: { project: Pick<Project, "services"> }) =>
   [...new Set(project.services.map(({ kind }) => kind))].map((kind) => <Tag key={kind}>{KIND_LABELS[kind].name}</Tag>);
 
-export function StatusPill({ project }: { project: Pick<Project, "id"> }) {
+export function StatusPill({ project }: { project: Pick<Project, "host"> }) {
   const { status } = deploymentOf(project);
   return <Pill tone={status === "never" ? "off" : status}>{STATUSES[status].name}</Pill>;
 }
 
-export function StatusDot({ project }: { project: Pick<Project, "id"> }) {
+export function StatusDot({ project }: { project: Pick<Project, "host"> }) {
   const { status } = deploymentOf(project);
   return <Dot tone={status === "never" ? "off" : status} label={STATUSES[status].name} />;
 }
 
-type Shown = Pick<Project, "id" | "name" | "description" | "services" | "private" | "ownerId" | "ownerName" | "icon">;
+type Shown = Pick<
+  Project,
+  "id" | "name" | "description" | "services" | "private" | "ownerId" | "ownerName" | "icon" | "host"
+>;
 
 /** Une fiche dans la grille. Sans date, elle sert d'aperçu pendant la création. */
 export function ProjectCard({

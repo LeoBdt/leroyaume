@@ -111,7 +111,7 @@ export function Domains(context: Context) {
           </CardHead>
           <p className="para">
             {service.alwaysOn
-              ? "Le projet tourne en continu et ouvre lui-même ses connexions, vers Discord par exemple. Personne n'a besoin de l'appeler depuis Internet."
+              ? "Le projet ouvre lui-même ses connexions, vers Discord par exemple. Personne n'a besoin de l'appeler depuis Internet."
               : "Ce projet n'est joignable par personne depuis Internet. Active une adresse si quelqu'un doit pouvoir l'ouvrir ou l'appeler."}
           </p>
           <button type="button" className="btn pri" disabled={locked} onClick={() => setWanted(true)}>

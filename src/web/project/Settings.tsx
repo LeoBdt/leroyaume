@@ -7,7 +7,6 @@ import {
   DESCRIPTION_MAX,
   KINDS,
   NAME_MAX,
-  runsAlwaysOn,
   TRASH_DAYS,
 } from "../../core/project-rules";
 import { transferProject, trashProject, updateProject, updateService } from "../api";
@@ -141,10 +140,7 @@ function Nature(context: Context) {
           }
         />
       </CardHead>
-      <p className="soft para">
-        {KIND_LABELS[service.kind].hint} {runsAlwaysOn(service.kind) ? "Tourne en continu." : "Démarre à la demande."}{" "}
-        Le type règle les deux propriétés ci-dessous, que tu peux ajuster.
-      </p>
+      <p className="soft para">{KIND_LABELS[service.kind].hint}</p>
       <div className="stack">
         <Switch
           label="Adresse publique"
@@ -156,18 +152,6 @@ function Nature(context: Context) {
           checked={address !== null}
           disabled={locked}
           onChange={(on) => (on ? navigate(`/projets/${project.id}/domaines`) : setRemoving(true))}
-        />
-        <Switch
-          label="Tourne en continu"
-          hint="Un processus toujours allumé, et pas seulement quand quelqu'un l'appelle. Exige un hébergeur qui le permet."
-          checked={service.alwaysOn ?? false}
-          disabled={locked}
-          onChange={(alwaysOn) =>
-            act(
-              () => updateService(project.id, service.id, { alwaysOn }),
-              alwaysOn ? "Tourne maintenant en continu" : "Démarre maintenant à la demande",
-            )
-          }
         />
       </div>
       {removing && <ReleaseAddress {...context} onClose={() => setRemoving(false)} />}
