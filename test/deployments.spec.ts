@@ -33,6 +33,7 @@ function fakeRailway() {
   };
   const answer = (query: string, variables: Record<string, unknown>): object => {
     const input = variables.input as Record<string, string>;
+    if (query.includes("email")) return { me: { email: "titulaire+essai@exemple.fr" } };
     if (query.includes("workspaces")) return { me: { workspaces: [{ id: "w1", name: "Atelier" }] } };
     if (query.includes("projectCreate(")) {
       return { projectCreate: { id: `p${++made}`, environments: { edges: [{ node: { id: `e${made}` } }] } } };
@@ -433,6 +434,48 @@ describe("quitter l'hébergeur", () => {
     expect((await send(owner, "DELETE", path, { confirm: "api" })).status).toBe(200);
     expect(railway.count("serviceDelete")).toBe(1);
     expect(railway.count("projectDelete")).toBe(0);
+  });
+});
+
+describe("ouverture d'un dépôt à l'hébergeur", () => {
+  const DIRECT = "https://github.com/apps/railway-app/installations/new";
+  const open = async (person: Person, shared = false) => {
+    const response = await person.get(`/api/hosts/railway/github?shared=${shared}`);
+    expect([response.status, response.headers.get("Cache-Control")]).toEqual([302, "no-store"]);
+    return response.headers.get("Location") ?? "";
+  };
+  const accountIn = (location: string) =>
+    new URLSearchParams(atob(new URL(location).searchParams.get("state") ?? "")).get("connect");
+
+  it("part de Railway avec le compte de la personne, sans rien garder", async () => {
+    const railway = fakeRailway();
+    const person = await signIn();
+    await giveAccount(person.id);
+    const location = await open(person);
+    expect(location).toMatch(/^https:\/\/backboard\.railway\.com\/login\/github\?state=[^&]+&install=1$/);
+    expect(accountIn(location)).toBe("titulaire+essai@exemple.fr");
+    expect(railway.sent.at(-1)?.account).toBe(`Bearer acces-de-${person.id}`);
+    const { results } = await env.DB.prepare("SELECT * FROM host_accounts").all();
+    const log = await env.DB.prepare("SELECT * FROM audit_log").all();
+    expect(JSON.stringify([results, log.results])).not.toContain("exemple.fr");
+  });
+
+  it("ne montre le titulaire du compte commun qu'à qui gère les paramètres du site", async () => {
+    const railway = fakeRailway();
+    await giveAccount(null);
+    expect(await open(await signIn("admonce"), true)).toBe(DIRECT);
+    expect(railway.sent).toHaveLength(0);
+    expect(accountIn(await open(await signIn("fullonce"), true))).toBe("titulaire+essai@exemple.fr");
+  });
+
+  it("ouvre la page de GitHub sans compte relié ou si l'hébergeur ne répond pas, et exige une session", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const person = await signIn();
+    expect(await open(person)).toBe(DIRECT);
+    await giveAccount(person.id);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 500 }));
+    expect(await open(person)).toBe(DIRECT);
+    expect((await call("/api/hosts/railway/github")).status).toBe(401);
   });
 });
 

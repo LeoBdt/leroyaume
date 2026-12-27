@@ -16,7 +16,7 @@ const API = "https://backboard.railway.com/graphql/v2";
 
 /**
  * La personne choisit elle-même les espaces de travail que le site peut utiliser. Railway exige `email` et `profile`
- * pour les lister : l'adresse e-mail reçue n'est ni lue ni gardée. Supprimer un projet est réservé aux administrateurs
+ * pour les lister : l'adresse e-mail n'est jamais gardée, et ne sert qu'à `githubUrl`. Supprimer un projet est réservé aux administrateurs
  * d'un espace : l'accès demandé est celui-là.
  */
 const SCOPE = "openid email profile offline_access workspace:admin";
@@ -100,8 +100,19 @@ const LOG_LINES = 500;
 
 export const railway: HostModule = {
   name: "Railway",
-  // Partir directement de GitHub fait échouer le retour chez Railway (« Invalid GitHub OAuth callback ») et ne relie rien.
-  installUrl: "https://railway.com/new/github",
+  installUrl: "https://github.com/apps/railway-app/installations/new",
+
+  /**
+   * Le départ que Railway utilise sur son propre site, sans le documenter : il relie GitHub, puis ouvre le choix des
+   * dépôts. Partir de GitHub sans ce lien échoue au retour (« Invalid GitHub OAuth callback »). `connect` désigne le
+   * compte Railway : sans lui, Railway pourrait en ouvrir un autre.
+   */
+  async githubUrl(access) {
+    const { me } = await ask<{ me?: { email?: unknown } }>(access, "github", "query { me { email } }");
+    if (!isText(me?.email, 320)) throw new Error("railway_github_shape");
+    const state = btoa(new URLSearchParams({ connect: me.email }).toString());
+    return `https://backboard.railway.com/login/github?${new URLSearchParams({ state, install: "1" })}`;
+  },
 
   async authorizeUrl(app, { redirectUri, state, verifier }) {
     const query = new URLSearchParams({

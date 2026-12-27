@@ -12,7 +12,7 @@ const FACTS: [string, string][] = [
   ],
   [
     "Reçu de ton hébergeur, si tu le relies",
-    "Ton identifiant, ton nom, ton adresse e-mail et un accès aux espaces que tu choisis. L'adresse e-mail n'est pas gardée. L'accès est gardé chiffré, jusqu'à ce que tu le délies.",
+    "Ton identifiant, ton nom, ton adresse e-mail et un accès aux espaces que tu choisis. L'adresse e-mail n'est pas gardée : elle est relue chez lui quand tu lui ouvres un dépôt, et ne va qu'à lui. L'accès est gardé chiffré, jusqu'à ce que tu le délies.",
   ],
   [
     "Gardé par le site",

@@ -14,6 +14,7 @@ import { inspectRepository, readRepositoryIcon } from "../core/github-app";
 import { refreshGithub } from "../core/github-refresh";
 import { readHealth } from "../core/health";
 import { listHosts, unlinkHost } from "../core/host-accounts";
+import { repositoryPage } from "../core/hosting";
 import { isHostId } from "../core/hosts";
 import { MAX_ICON_BYTES, parseIcon, readIcon, removeIcon, setIcon } from "../core/icons";
 import { listMembers, type Member, parseMemberChange, updateMember } from "../core/members";
@@ -270,6 +271,11 @@ async function handleHosts(request: Request, env: Env, route: string, member: Me
   if (route === "GET /api/hosts") return json({ hosts: await listHosts(env.DB, hostAccess(env), member) });
   const back = route.match(/^GET \/api\/([a-z]+)\/callback$/)?.[1];
   if (isHostId(back)) return finishHost(request, env, member, back);
+  const opened = route.match(/^GET \/api\/hosts\/([a-z]+)\/github$/)?.[1];
+  if (isHostId(opened)) {
+    const shared = new URL(request.url).searchParams.get("shared") === "true";
+    return redirect(await repositoryPage(env.DB, hostAccess(env), member, opened, shared), []);
+  }
   const host = route.match(/^[A-Z]+ \/api\/hosts\/([a-z]+)$/)?.[1];
   if (!isHostId(host)) return null;
   if (request.method === "POST") {

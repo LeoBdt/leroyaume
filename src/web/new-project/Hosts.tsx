@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchHosts, type Host, KEYS } from "../api";
+import { fetchHosts, type Host, KEYS, repositoryPage } from "../api";
 import { arrive, lastKnown } from "../cache";
 import { accountName, HOSTS, type HostId } from "../deployment";
 import { LinkConfirm } from "../HostAccounts";
@@ -165,8 +165,8 @@ export function Hosts(props: HostsProps & { alwaysOn: boolean; suggested: HostId
                 {props.choice?.id === id && (
                   <p className="hint">
                     {name} doit avoir accès au dépôt.{" "}
-                    <a className="link" href={known.installUrl} target="_blank" rel="noreferrer">
-                      L'autoriser chez {name}
+                    <a className="link" href={repositoryPage(id, props.choice.shared)} target="_blank" rel="noreferrer">
+                      L'autoriser sur GitHub
                     </a>
                   </p>
                 )}

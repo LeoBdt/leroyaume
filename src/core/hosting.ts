@@ -2,6 +2,7 @@ import { openHostAccess } from "./host-access";
 import type { HostAccess } from "./host-accounts";
 import { HOST_MODULES, type HostId, isHostId } from "./hosts";
 import { HostBusy, HostGone, type HostModule, HostRefused, type Place, RepositoryDenied } from "./hosts/contract";
+import type { Member } from "./members";
 import { Refusal } from "./refusal";
 
 /** Le lien entre un projet du Royaume et ce qui tourne pour lui chez un hébergeur. */
@@ -51,6 +52,28 @@ export async function callHost<T>(
     if (error instanceof HostBusy) throw new Refusal("host_busy");
     if (error instanceof HostRefused) throw new Refusal("host_refused");
     throw new Refusal("host_down");
+  }
+}
+
+/**
+ * Où cette personne ouvre un dépôt à l'hébergeur. L'adresse complète désigne le compte : elle n'est donnée qu'à qui le
+ * tient. Pour les autres, ou si l'hébergeur ne répond pas, c'est la page de GitHub.
+ */
+export async function repositoryPage(
+  db: D1Database,
+  access: HostAccess,
+  member: Member,
+  host: HostId,
+  shared: boolean,
+): Promise<string> {
+  const { installUrl } = HOST_MODULES[host];
+  if (shared && !member.permissions.includes("settings.manage")) return installUrl;
+  const account = { host, memberId: shared ? null : member.id };
+  try {
+    return await callHost(db, access, account, member.id, (module, token) => module.githubUrl(token));
+  } catch (error) {
+    if (error instanceof Refusal) return installUrl;
+    throw error;
   }
 }
 

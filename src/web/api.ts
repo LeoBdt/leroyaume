@@ -152,6 +152,8 @@ export const connectHost = (host: Host["id"], shared: boolean) =>
   send<{ url: string }>("POST", `/api/hosts/${host}`, { from: location.pathname, shared }).then(({ url }) =>
     location.assign(url),
   );
+/** S'ouvre dans un onglet : le site renvoie vers GitHub, où la personne ouvre un dépôt à l'hébergeur. */
+export const repositoryPage = (host: Host["id"], shared: boolean) => `/api/hosts/${host}/github?shared=${shared}`;
 export const disconnectHost = (host: Host["id"], shared: boolean) => send("DELETE", `/api/hosts/${host}`, { shared });
 /** Relit la liste sans quitter le site. */
 export const refreshGithub = () => send("POST", "/api/github/refresh");

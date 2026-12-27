@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ApiError, type Deployment, deployService, fetchDeployments, type Project } from "../api";
+import { ApiError, type Deployment, deployService, fetchDeployments, type Project, repositoryPage } from "../api";
 import { isActive, PROVIDERS } from "../deployment";
 import { Icon } from "../ui";
 import { insist, watchPause } from "./attempts";
@@ -113,7 +113,7 @@ export function useDeploying(
     );
   }, [launch]);
 
-  // La personne revient de l'hébergeur : par un autre onglet, ou une autre fenêtre.
+  // La personne revient de GitHub : par un autre onglet, ou une autre fenêtre.
   const refused = denied !== null;
   useEffect(() => {
     if (!refused) return;
@@ -191,7 +191,11 @@ export function useDeploying(
 export function DeniedBanner({ project }: { project: Project }) {
   const { denied, retry } = useDeployingContext();
   if (!denied || !project.host) return null;
-  const name = PROVIDERS[project.host.id];
+  const { id, shared } = project.host;
+  const name = PROVIDERS[id];
+  // Le compte d'une autre personne : elle seule peut le relier à GitHub.
+  const page =
+    shared || project.role === "proprietaire" ? repositoryPage(id, shared) : (project.installUrl ?? undefined);
   return (
     <div className="banner denied" role="status">
       <div>
@@ -200,21 +204,19 @@ export function DeniedBanner({ project }: { project: Project }) {
         </strong>
         {denied.state === "stuck" ? (
           <ul>
-            <li>Chez {name}, vérifie que ce dépôt apparaît dans la liste.</li>
-            <li>S'il n'y est pas, relie GitHub, puis coche-le dans l'application {name}.</li>
+            <li>Sur GitHub, vérifie que ce dépôt est bien coché pour {name}.</li>
+            <li>
+              Si {name} affiche une erreur, connecte-toi d'abord à {name} dans ce navigateur.
+            </li>
           </ul>
         ) : (
-          <p>
-            {denied.state === "trying"
-              ? "Vérification…"
-              : "Relie GitHub et coche ce dépôt, sans rien créer là-bas. Au retour, le déploiement part."}
-          </p>
+          <p>{denied.state === "trying" ? "Vérification…" : "Dès que tu reviens de GitHub, le déploiement part."}</p>
         )}
       </div>
       <div className="flex wrap">
-        <a className="btn pri" href={project.installUrl ?? "https://github.com"} target="_blank" rel="noreferrer">
+        <a className="btn pri" href={page} target="_blank" rel="noreferrer">
           <Icon name="ext" />
-          Autoriser chez {name}
+          Autoriser {name} sur GitHub
         </a>
         {denied.state === "stuck" && (
           <button type="button" className="btn" onClick={retry}>
