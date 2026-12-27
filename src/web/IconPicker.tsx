@@ -17,10 +17,29 @@ const Drawing = ({ picture, large = true }: { picture: HTMLCanvasElement; large?
   />
 );
 
+/** Une image du dépôt. Elle passe par GitHub : un petit rond tourne le temps qu'elle arrive. */
+function RepositoryImage(props: { repository: number; path: string; large?: boolean; onError?: () => void }) {
+  const [waiting, setWaiting] = useState(true);
+  return (
+    <span className={waiting ? "arrival waiting" : "arrival"}>
+      <img
+        className={props.large ? "ico lg picture" : "ico picture"}
+        src={repositoryIconUrl(props.repository, props.path)}
+        alt=""
+        onLoad={() => setWaiting(false)}
+        onError={() => {
+          setWaiting(false);
+          props.onError?.();
+        }}
+      />
+    </span>
+  );
+}
+
 /** L'icône choisie pour un projet qui n'existe pas encore. */
 export function IconPreview({ choice, name }: { choice: IconChoice | null; name: string }) {
   if (choice?.from === "file") return <Drawing key={performance.now()} picture={choice.picture} large={false} />;
-  if (choice) return <img className="ico picture" src={repositoryIconUrl(choice.repository, choice.path)} alt="" />;
+  if (choice) return <RepositoryImage key={choice.path} repository={choice.repository} path={choice.path} />;
   return <ProjectIcon id="" name={name || "?"} icon={null} />;
 }
 
@@ -73,10 +92,10 @@ export function IconPicker(props: {
               aria-pressed={value?.from === "repository" && value.path === path}
               onClick={() => onChange({ from: "repository", repository, path })}
             >
-              <img
-                className="ico lg picture"
-                src={repositoryIconUrl(repository, path)}
-                alt=""
+              <RepositoryImage
+                repository={repository}
+                path={path}
+                large
                 onError={() => setBroken((known) => [...known, path])}
               />
               <span className="trunc">{path.split("/").at(-1)}</span>

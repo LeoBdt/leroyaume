@@ -6,9 +6,10 @@ const API = "https://backboard.railway.com/graphql/v2";
 
 /**
  * La personne choisit elle-même les espaces de travail que le site peut utiliser. Railway exige `email` et `profile`
- * pour les lister : l'adresse e-mail reçue n'est ni lue ni gardée.
+ * pour les lister : l'adresse e-mail reçue n'est ni lue ni gardée. Supprimer un projet est réservé aux administrateurs
+ * d'un espace : l'accès demandé est celui-là.
  */
-const SCOPE = "openid email profile offline_access workspace:member";
+const SCOPE = "openid email profile offline_access workspace:admin";
 
 const LABEL_MAX = 60;
 

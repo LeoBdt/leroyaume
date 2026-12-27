@@ -4,7 +4,6 @@ import { addressOf, DOMAIN, formatDate, KIND_LABELS } from "../labels";
 import { ProviderTag, StatusPill } from "../ProjectCard";
 import { usePhone } from "../phone";
 import { Link } from "../router";
-import { runsLine } from "../services/draft";
 import { AgentCard, Avatar, CardHead, Code, Empty, Icon, Tag } from "../ui";
 import { type Context, NOUNS } from "./context";
 import { DeployButton } from "./Hosting";
@@ -125,8 +124,6 @@ function Sheet({ details: { project }, settings, service }: Context) {
           <>
             <dt>Type</dt>
             <dd>{KIND_LABELS[service.kind].name}</dd>
-            <dt>Fonctionnement</dt>
-            <dd>{service.alwaysOn ? "Tourne en continu" : "Démarre à la demande"}</dd>
           </>
         )}
         <dt>Adresse</dt>
@@ -203,9 +200,7 @@ function ServiceList({ details: { project } }: Context) {
                 <strong>{service.name}</strong>
                 <Tag>{KIND_LABELS[service.kind].name}</Tag>
               </span>
-              <small>
-                {addressOf(service) ?? "sans adresse"} · {runsLine(service.alwaysOn)}
-              </small>
+              <small>{addressOf(service) ?? "sans adresse"}</small>
             </span>
             <StatusPill project={project} />
           </li>

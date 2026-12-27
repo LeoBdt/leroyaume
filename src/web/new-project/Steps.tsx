@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { DESCRIPTION_MAX, KINDS, MAX_SERVICES, NAME_MAX } from "../../core/project-rules";
 import type { Project, Repository } from "../api";
-import { HOSTS, suggestHost } from "../deployment";
+import { suggestHost } from "../deployment";
 import { ICON_SCREEN, IconPicker, IconPreview } from "../IconPicker";
 import { DOMAIN, KIND_LABELS } from "../labels";
 import { BottomBar, usePhone, useTop } from "../phone";
 import { InstallHelp, ScopeWarning, type useGithub } from "../Repository";
 import { useScreen } from "../router";
 import { normalize } from "../search";
-import { newService, type ServiceDraft, typeLine } from "../services/draft";
+import { newService, type ServiceDraft } from "../services/draft";
 import { ServiceRow } from "../services/ServiceRow";
 import { SUBDOMAIN_MAX, suggestSubdomain } from "../subdomain";
 import { CardHead, Empty, Field, Icon, Loading, Pill, Search, Switch, Tag } from "../ui";
@@ -29,9 +29,9 @@ export interface StepProps {
 
 const LIKE = { site: "un site", api: "une API", bot: "un bot" };
 const KIND_HINTS = {
-  site: "Des pages qu'on ouvre dans un navigateur. Démarre à la demande.",
-  api: "Un service appelé par d'autres programmes. Tourne en continu.",
-  bot: "Un programme connecté à Discord. Tourne en continu, sans adresse.",
+  site: "Des pages qu'on ouvre dans un navigateur.",
+  api: "Un service appelé par d'autres programmes.",
+  bot: "Un programme connecté à Discord. Il n'a pas besoin d'adresse.",
 };
 
 function describe({ repository, detection }: Draft, item: Repository, reading: boolean): string {
@@ -152,7 +152,7 @@ const withService = ({ services }: Draft, key: string, change: Partial<ServiceDr
 /** Un service de plus, ajouté à la main. */
 const withNewService = ({ services }: Draft, added: ServiceDraft): Draft["services"] => [...services, added];
 
-export function KindStep({ draft, onChange, hosting }: StepProps) {
+export function KindStep({ draft, onChange }: StepProps) {
   const { detection, repository } = draft;
   const [service] = draft.services;
   const change = (next: Partial<ServiceDraft>) => onChange({ services: withService(draft, service.key, next) });
@@ -182,18 +182,12 @@ export function KindStep({ draft, onChange, hosting }: StepProps) {
           </button>
         ))}
       </div>
-      <div className="pair toggles">
+      <div className="toggles">
         <Switch
           label="Adresse publique"
           hint={`Un sous-domaine en .${DOMAIN}, pour être ouvert ou appelé depuis Internet.`}
           checked={service.reachable}
           onChange={(reachable) => change({ reachable })}
-        />
-        <Switch
-          label="Tourne en continu"
-          hint="Un processus toujours allumé, et pas seulement quand quelqu'un l'appelle."
-          checked={service.alwaysOn}
-          onChange={(alwaysOn) => change({ alwaysOn })}
         />
       </div>
       <div className="below">
@@ -206,25 +200,11 @@ export function KindStep({ draft, onChange, hosting }: StepProps) {
           Ajouter un service
         </button>
       </div>
-      <div className="section-head">
-        <CardHead id="host-title" title="Où le faire tourner ?">
-          {service.alwaysOn && (
-            <span className="soft">Seuls les hébergeurs qui gardent un processus allumé conviennent.</span>
-          )}
-        </CardHead>
-      </div>
-      <Hosts
-        {...hosting}
-        choice={draft.host}
-        onChoose={(host) => onChange({ host })}
-        alwaysOn={service.alwaysOn}
-        suggested={detection ? suggestHost(detection.stack, service.alwaysOn) : null}
-      />
     </>
   );
 }
 
-export function ServicesStep({ draft, problems, onChange, hosting }: StepProps) {
+export function ServicesStep({ draft, problems, onChange }: StepProps) {
   const { detection, repository, services, skipped } = draft;
   const phone = usePhone();
   // Un service ajouté à la main n'a pas encore de nom : il s'ouvre tout seul.
@@ -234,12 +214,6 @@ export function ServicesStep({ draft, problems, onChange, hosting }: StepProps) 
   // Sur téléphone, le service ouvert est un écran : le bouton retour revient à la liste.
   const [wanted, setOpen] = phone ? [screen, (key: string | null) => (key ? show(key) : back())] : local;
   const open = services.some(({ key }) => key === wanted) ? wanted : null;
-  // Sans compte choisi, la liste s'ouvre d'elle-même : c'est là qu'on relie le sien.
-  const [asked, setChoosing] = useState<boolean | null>(null);
-  const choosing = asked ?? draft.host === null;
-  const kept = keptServices(draft);
-  const alwaysOn = kept.some((service) => service.alwaysOn);
-  const suggested = suggestHost(detection?.stack ?? [], alwaysOn);
   const found = detection?.programs.length ?? 0;
   const change = (service: ServiceDraft, next: Partial<ServiceDraft>) => {
     const base = repository?.name.split("/")[1] ?? "";
@@ -317,35 +291,26 @@ export function ServicesStep({ draft, problems, onChange, hosting }: StepProps) 
           </button>
         </div>
       )}
-      <div className="section-head">
-        <CardHead id="host-title" title="Hébergeur">
-          <div className="flex wrap">
-            {draft.host ? (
-              <span>
-                <HostLine choice={draft.host} />
-              </span>
-            ) : (
-              <strong className={`host ${suggested}`}>{HOSTS.find(({ id }) => id === suggested)?.name}</strong>
-            )}
-            {(draft.host?.id ?? suggested) === suggested && <Pill tone="info">Conseillé</Pill>}
-            <button type="button" className="btn sm" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
-              {choosing ? "Fermer" : "Changer"}
-            </button>
-          </div>
-        </CardHead>
-        <p className="hint">Le même pour tous les services.</p>
-      </div>
-      {choosing && (
-        <div className="below">
-          <Hosts
-            {...hosting}
-            choice={draft.host}
-            onChoose={(host) => onChange({ host })}
-            alwaysOn={alwaysOn}
-            suggested={suggested}
-          />
-        </div>
-      )}
+    </>
+  );
+}
+
+export function HostStep({ draft, onChange, hosting }: StepProps) {
+  const kept = keptServices(draft);
+  const alwaysOn = kept.some((service) => service.alwaysOn);
+  const several = kept.length > 1;
+  return (
+    <>
+      <CardHead id="step-title" title={several ? "Où les faire tourner ?" : "Où le faire tourner ?"}>
+        {several && <span className="soft">Le même hébergeur pour tous les services</span>}
+      </CardHead>
+      <Hosts
+        {...hosting}
+        choice={draft.host}
+        onChoose={(host) => onChange({ host })}
+        alwaysOn={alwaysOn}
+        suggested={draft.detection ? suggestHost(draft.detection.stack, alwaysOn) : null}
+      />
     </>
   );
 }
@@ -461,22 +426,52 @@ export function NameStep({ draft, problems, onChange }: StepProps) {
             </button>
           </div>
         )}
-        <div className="toggles">
-          <Switch
-            label="Projet privé"
-            hint="Seuls ton équipe et les administrateurs du site le voient."
-            checked={draft.private}
-            onChange={(next) => onChange({ private: next })}
-          />
-        </div>
+      </div>
+      <div className="section-head parted">
+        <CardHead id="visibility-title" title="Visibilité" />
+      </div>
+      <div className="toggles">
+        <Switch
+          label="Projet privé"
+          hint="Seuls ton équipe et les administrateurs du site le voient."
+          checked={draft.private}
+          onChange={(next) => onChange({ private: next })}
+        />
       </div>
     </>
   );
 }
 
+const addressesOf = (draft: Draft) =>
+  keptServices(draft).flatMap(({ reachable, subdomain }) => (reachable ? [`${subdomain}.${DOMAIN}`] : []));
+
+export const COMING = "Ce qui va se passer";
+
+/** Ce que fera « Créer le projet ». */
+export function Coming({ draft }: { draft: Draft }) {
+  const addresses = addressesOf(draft);
+  const branch = draft.repository?.defaultBranch;
+  return (
+    <ol className="todo">
+      <li>Création du projet dans le Royaume</li>
+      <li>
+        {addresses.length > 0
+          ? `Réservation de ${addresses.join(", ")}`
+          : "Aucune adresse : le projet n'en a pas besoin"}
+      </li>
+      <li>
+        Premier build depuis la branche {branch},{" "}
+        {draft.host ? "quand tu lances le déploiement" : "une fois un hébergeur choisi"}
+      </li>
+      <li>Ensuite, chaque push sur {branch} redéploie tout seul</li>
+    </ol>
+  );
+}
+
 export function RecapStep({ draft, owner }: StepProps & { owner: string }) {
+  const phone = usePhone();
   const kept = keptServices(draft);
-  const addresses = kept.filter(({ reachable }) => reachable).map(({ subdomain }) => `${subdomain}.${DOMAIN}`);
+  const addresses = addressesOf(draft);
   const several = draft.services.length > 1;
   const branch = draft.repository?.defaultBranch;
   return (
@@ -489,12 +484,14 @@ export function RecapStep({ draft, owner }: StepProps & { owner: string }) {
         </dd>
         <dt>Dépôt</dt>
         <dd className="mono">{draft.repository?.name}</dd>
+        <dt>Branche</dt>
+        <dd className="mono">{branch}</dd>
         <dt>{several ? "Services" : "Type"}</dt>
         <dd>
           {kept.map((service) => (
             <div key={service.key}>
               {several && <strong>{service.name.trim()} · </strong>}
-              {typeLine(service)}
+              {KIND_LABELS[service.kind].name}
             </div>
           ))}
         </dd>
@@ -511,20 +508,12 @@ export function RecapStep({ draft, owner }: StepProps & { owner: string }) {
         <dt>Responsable</dt>
         <dd>{owner}</dd>
       </dl>
-      <h3 className="legend">Ce qui va se passer</h3>
-      <ol className="todo">
-        <li>Création du projet dans le Royaume</li>
-        <li>
-          {addresses.length > 0
-            ? `Réservation de ${addresses.join(", ")}`
-            : "Aucune adresse : le projet n'en a pas besoin"}
-        </li>
-        <li>
-          Premier build depuis la branche {branch},{" "}
-          {draft.host ? "quand tu lances le déploiement" : "une fois un hébergeur choisi"}
-        </li>
-        <li>Ensuite, chaque push sur {branch} redéploie tout seul</li>
-      </ol>
+      {phone && (
+        <>
+          <h3 className="legend">{COMING}</h3>
+          <Coming draft={draft} />
+        </>
+      )}
     </>
   );
 }

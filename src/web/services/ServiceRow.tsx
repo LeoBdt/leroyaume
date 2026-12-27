@@ -4,7 +4,7 @@ import { DOMAIN, KIND_LABELS } from "../labels";
 import { usePhone, useTop } from "../phone";
 import { SUBDOMAIN_MAX } from "../subdomain";
 import { Field, Fold, Icon, Pill, Segments, Switch, Tag } from "../ui";
-import { hasProblem, ofKind, runsLine, type ServiceDraft, type ServiceProblems } from "./draft";
+import { hasProblem, ofKind, type ServiceDraft, type ServiceProblems } from "./draft";
 
 /**
  * Un service dans une liste. Une seule ligne est ouverte à la fois : c'est la liste qui décide laquelle.
@@ -50,15 +50,6 @@ export function ServiceRow(props: {
       checked={draft.reachable}
       disabled={!can.manage}
       onChange={(next) => onChange({ reachable: next })}
-    />
-  );
-  const alwaysOn = (
-    <Switch
-      label="Tourne en continu"
-      hint={phone ? null : "Reste allumé, même sans visite."}
-      checked={draft.alwaysOn}
-      disabled={!can.manage}
-      onChange={(next) => onChange({ alwaysOn: next })}
     />
   );
   const name = (
@@ -144,9 +135,6 @@ export function ServiceRow(props: {
           {subdomain && <div className="prow">{subdomain}</div>}
         </div>
         <div className="plist">
-          <div className="prow">{alwaysOn}</div>
-        </div>
-        <div className="plist">
           <div className="prow">{name}</div>
           <div className="prow">{folder}</div>
           <div className="prow">{build}</div>
@@ -186,9 +174,7 @@ export function ServiceRow(props: {
               {props.tags}
               {wrong}
             </span>
-            <small>
-              {address} · {runsLine(draft.alwaysOn)}
-            </small>
+            <small>{address}</small>
           </span>
           <span className="toggle">{open ? "Fermer" : "Régler"}</span>
         </button>
@@ -198,10 +184,7 @@ export function ServiceRow(props: {
           <strong>Type</strong>
           {kind}
         </div>
-        <div className="pair">
-          {reachable}
-          {alwaysOn}
-        </div>
+        {reachable}
         <div className="pair">
           {name}
           {subdomain}

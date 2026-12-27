@@ -102,6 +102,7 @@ describe("départ vers l'hébergeur", () => {
     expect(url.origin + url.pathname).toBe("https://backboard.railway.com/oauth/auth");
     expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/railway/callback`);
     expect(url.searchParams.get("prompt")).toBe("consent");
+    expect(url.searchParams.get("scope")?.split(" ")).toContain("workspace:admin");
     const [stored, verifier = ""] = setCookie.replace("__Host-hebergeur=", "").split(".");
     expect(stored).toBe(state);
     expect(url.searchParams.get("code_challenge")).toBe(await sha256(verifier));

@@ -12,7 +12,7 @@ import {
 import { readResult } from "./HostAccounts";
 import { ICON_SCREEN } from "./IconPicker";
 import { toPng } from "./icon";
-import { DOMAIN } from "./labels";
+import { DOMAIN, KIND_LABELS } from "./labels";
 import {
   type Draft,
   emptyDraft,
@@ -24,16 +24,25 @@ import {
   withDetection,
 } from "./new-project/draft";
 import { firstChoice, HostLine, useHostAccounts } from "./new-project/Hosts";
-import { KindStep, NameStep, RecapStep, RepositoryStep, SERVICE_SCREEN, ServicesStep } from "./new-project/Steps";
+import {
+  COMING,
+  Coming,
+  HostStep,
+  KindStep,
+  NameStep,
+  RecapStep,
+  RepositoryStep,
+  SERVICE_SCREEN,
+  ServicesStep,
+} from "./new-project/Steps";
 import { BottomBar, TopActions, usePhone, useTop } from "./phone";
 import { useGithub } from "./Repository";
 import { Link, navigate, useScreen } from "./router";
-import { typeLine } from "./services/draft";
 import { AgentCard, CardHead, Icon, PageHead } from "./ui";
 
-const STEPS = ["Dépôt", "Type et hébergeur", "Nom et adresse", "Récapitulatif"];
+const STEPS = ["Dépôt", "Type", "Hébergeur", "Nom et adresse", "Récapitulatif"];
 /** Avec plusieurs services, chacun choisit son adresse à la deuxième étape. */
-const STEPS_FOR_SEVERAL = ["Dépôt", "Services et hébergeur", "Nom", "Récapitulatif"];
+const STEPS_FOR_SEVERAL = ["Dépôt", "Services", "Hébergeur", "Nom", "Récapitulatif"];
 const LAST = STEPS.length - 1;
 
 function Stepper({ steps, step, onGo }: { steps: string[]; step: number; onGo: (step: number) => void }) {
@@ -95,7 +104,7 @@ function Side({ draft, step, owner, quota }: { draft: Draft; step: number; owner
   const kept = keptServices(draft);
   const several = draft.services.length > 1;
   const main = kept.find(({ reachable }) => reachable);
-  const named = several ? step > 0 : step > 1;
+  const named = several ? step > 0 : step > 2;
   const address = !repository
     ? "—"
     : !main
@@ -103,21 +112,37 @@ function Side({ draft, step, owner, quota }: { draft: Draft; step: number; owner
       : named && main.subdomain
         ? `${main.subdomain}.${DOMAIN}`
         : "—";
+  // Le récapitulatif dit déjà tout du projet : à côté, il reste à dire ce que sa création va faire.
+  if (step === LAST) {
+    return (
+      <div className="col">
+        <section className="card grow" aria-labelledby="side-title">
+          <CardHead id="side-title" title={COMING} />
+          <Coming draft={draft} />
+        </section>
+        <AgentCard>{agentRequest(draft, true)}</AgentCard>
+      </div>
+    );
+  }
   return (
-    <div className="col">
-      <section className="card grow" aria-labelledby="side-title">
+    <div className="col follow">
+      <section className="card" aria-labelledby="side-title">
         <CardHead id="side-title" title="Ton projet" />
         <dl className="kv">
           <dt>Dépôt</dt>
           <dd className="mono">{repository?.name ?? "—"}</dd>
           <dt>{several ? "Services" : "Type"}</dt>
           <dd>
-            {!repository ? "—" : several ? kept.map(({ name }) => name).join(", ") || "—" : typeLine(draft.services[0])}
+            {!repository
+              ? "—"
+              : several
+                ? kept.map(({ name }) => name).join(", ") || "—"
+                : KIND_LABELS[draft.services[0].kind].name}
           </dd>
           <dt>Hébergeur</dt>
           <dd>{repository && draft.host ? <HostLine choice={draft.host} /> : "—"}</dd>
           <dt>Nom</dt>
-          <dd>{(step > 1 && draft.name.trim()) || "—"}</dd>
+          <dd>{(step > 2 && draft.name.trim()) || "—"}</dd>
           <dt>Adresse</dt>
           <dd className={address.includes(DOMAIN) ? "mono" : undefined}>{address}</dd>
           <dt>Branche</dt>
@@ -134,7 +159,7 @@ function Side({ draft, step, owner, quota }: { draft: Draft; step: number; owner
           )}
         </dl>
       </section>
-      <AgentCard>{agentRequest(draft, step > 1)}</AgentCard>
+      <AgentCard>{agentRequest(draft, step > 2)}</AgentCard>
     </div>
   );
 }
@@ -173,7 +198,7 @@ export function NewProject({
     busy ||
     (step === 0 && (!draft.repository || reading)) ||
     (step === 1 && several && !servicesReady(draft, problems)) ||
-    (step === 2 && (Boolean(problems.name || problems.description) || !servicesReady(draft, problems)));
+    (step === 3 && (Boolean(problems.name || problems.description) || !servicesReady(draft, problems)));
 
   const go = (next: number) => {
     setError(null);
@@ -272,7 +297,8 @@ export function NewProject({
     <div className="step-body" ref={content} tabIndex={-1}>
       {step === 0 && <RepositoryStep {...props} projects={projects} source={source} onPick={pick} />}
       {step === 1 && (several ? <ServicesStep {...props} /> : <KindStep {...props} />)}
-      {step === 2 && <NameStep {...props} />}
+      {step === 2 && <HostStep {...props} />}
+      {step === 3 && <NameStep {...props} />}
       {step === LAST && <RecapStep {...props} owner={me.displayName} />}
     </div>
   );
@@ -328,7 +354,7 @@ export function NewProject({
   }
   return (
     <>
-      <PageHead title="Nouveau projet" sub="Quatre étapes, moins d'une minute. Rien n'est créé avant la dernière." />
+      <PageHead title="Nouveau projet" sub="Moins d'une minute. Rien n'est créé avant la dernière étape." />
       {banner}
       <Stepper steps={steps} step={step} onGo={go} />
       <div className="cols">

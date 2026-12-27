@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { fetchHosts, type Host, KEYS } from "../api";
 import { arrive, lastKnown } from "../cache";
 import { accountName, HOSTS, type HostId } from "../deployment";
-import { Icon, Pill } from "../ui";
+import { LinkConfirm } from "../HostAccounts";
+import { Icon, Loading, Pill } from "../ui";
 import type { Draft } from "./draft";
 
 type Choice = NonNullable<Draft["host"]>;
@@ -15,7 +16,7 @@ export function useHostAccounts(): Host[] | null {
   const [hosts, setHosts] = useState(() => lastKnown<Host[]>(KEYS.hosts));
   useEffect(() => {
     // Sans réponse, aucun hébergeur n'est proposé : le projet se crée sans.
-    arrive(KEYS.hosts, fetchHosts).then(setHosts, () => {});
+    arrive(KEYS.hosts, fetchHosts).then(setHosts, () => setHosts((known) => known ?? []));
   }, []);
   return hosts;
 }
@@ -44,19 +45,30 @@ function Accounts(props: {
 }) {
   const { host, choice, onChoose } = props;
   const [leaving, setLeaving] = useState(false);
+  const [asking, setAsking] = useState(false);
   const link = (
-    <button
-      type="button"
-      className={host.shared === undefined ? "btn pri" : "btn sm"}
-      disabled={leaving}
-      onClick={() => {
-        setLeaving(true);
-        props.onLink();
-      }}
-    >
-      <Icon name="plug" />
-      {host.shared === undefined ? `Relier mon compte ${host.name}` : "Relier"}
-    </button>
+    <>
+      <button
+        type="button"
+        className={host.shared === undefined ? "btn pri" : "btn sm"}
+        disabled={leaving}
+        onClick={() => setAsking(true)}
+      >
+        <Icon name="link" />
+        {host.shared === undefined ? `Relier mon compte ${host.name}` : "Relier"}
+      </button>
+      {asking && (
+        <LinkConfirm
+          host={host}
+          shared={false}
+          onConfirm={() => {
+            setLeaving(true);
+            props.onLink();
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </>
   );
   const mine = usable(host.mine);
   if (host.shared === undefined) {
@@ -124,37 +136,48 @@ export interface HostsProps {
   onLink: (host: Host["id"]) => void;
 }
 
-/** Où faire tourner le projet. Un hébergeur que le site ne sait pas encore piloter reste montré, sans choix. */
+/** Où faire tourner le projet : ceux qui peuvent servir, puis les autres sur une ligne chacun. */
 export function Hosts(props: HostsProps & { alwaysOn: boolean; suggested: HostId | null }) {
   const { alwaysOn, suggested, hosts } = props;
+  if (!hosts) return <Loading />;
+  const entries = HOSTS.map((host) => {
+    const fits = host.always || !alwaysOn;
+    return { ...host, fits, known: fits ? hosts.find(({ id, ready }) => id === host.id && ready) : undefined };
+  });
   return (
-    <ul className="opts" aria-labelledby="host-title">
-      {HOSTS.map((host) => {
-        const fits = host.always || !alwaysOn;
-        const known = fits ? hosts?.find(({ id, ready }) => id === host.id && ready) : undefined;
-        return (
-          <li className={known ? "opt still live" : "opt still"} key={host.id}>
-            <div className="between">
-              <strong className={`host ${host.id}`}>{host.name}</strong>
-              <div className="flex">
-                {fits && suggested === host.id && <Pill tone="info">Conseillé pour ce dépôt</Pill>}
-                {!known && <Pill tone="off">{fits ? "Non connecté" : "Incompatible"}</Pill>}
-              </div>
-            </div>
-            <span>
-              {host.kind}.{!fits && " Ne garde pas de processus allumé en continu."}
-            </span>
-            {known && (
-              <Accounts
-                host={known}
-                choice={props.choice}
-                onChoose={props.onChoose}
-                onLink={() => props.onLink(known.id)}
-              />
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul className="opts" aria-labelledby="step-title">
+        {entries.map(
+          ({ id, name, kind, known }) =>
+            known && (
+              <li className="opt still" key={id}>
+                <div className="between">
+                  <strong className={`host ${id}`}>{name}</strong>
+                  {suggested === id && <Pill tone="info">Conseillé pour ce dépôt</Pill>}
+                </div>
+                <span>{kind}.</span>
+                <Accounts
+                  host={known}
+                  choice={props.choice}
+                  onChoose={props.onChoose}
+                  onLink={() => props.onLink(known.id)}
+                />
+              </li>
+            ),
+        )}
+      </ul>
+      <ul className="others" aria-label="Hébergeurs indisponibles">
+        {entries.map(
+          ({ id, name, kind, fits, known }) =>
+            !known && (
+              <li key={id}>
+                <span className={`host ${id}`}>{name}</span>
+                <small className="trunc">{kind}</small>
+                <Pill tone="off">{fits ? "Non connecté" : "Incompatible"}</Pill>
+              </li>
+            ),
+        )}
+      </ul>
+    </>
   );
 }
