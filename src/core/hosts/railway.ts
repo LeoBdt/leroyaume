@@ -100,7 +100,8 @@ const LOG_LINES = 500;
 
 export const railway: HostModule = {
   name: "Railway",
-  installUrl: "https://github.com/apps/railway-app/installations/new",
+  // Partir directement de GitHub fait échouer le retour chez Railway (« Invalid GitHub OAuth callback ») et ne relie rien.
+  installUrl: "https://railway.com/new/github",
 
   async authorizeUrl(app, { redirectUri, state, verifier }) {
     const query = new URLSearchParams({

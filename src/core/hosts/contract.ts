@@ -79,7 +79,7 @@ export type LogSource = "build" | "run";
 /** `access` est toujours l'accès court du compte qui fait tourner le projet. */
 export interface HostModule {
   name: string;
-  /** Page où la personne ouvre un dépôt à l'application GitHub de l'hébergeur. */
+  /** Page où la personne relie GitHub à l'hébergeur et lui ouvre un dépôt. */
   installUrl: string;
   /** Page de l'hébergeur où la personne se connecte et choisit ce qu'elle autorise. */
   authorizeUrl(app: HostApp, departure: Departure): Promise<string>;

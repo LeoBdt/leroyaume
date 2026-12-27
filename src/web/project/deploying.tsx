@@ -113,7 +113,7 @@ export function useDeploying(
     );
   }, [launch]);
 
-  // La personne revient de GitHub : par un autre onglet, ou une autre fenêtre.
+  // La personne revient de l'hébergeur : par un autre onglet, ou une autre fenêtre.
   const refused = denied !== null;
   useEffect(() => {
     if (!refused) return;
@@ -200,17 +200,21 @@ export function DeniedBanner({ project }: { project: Project }) {
         </strong>
         {denied.state === "stuck" ? (
           <ul>
-            <li>Sur GitHub, vérifie que ce dépôt est bien coché pour {name}.</li>
-            <li>Chez {name}, vérifie que ton compte est relié au même compte GitHub.</li>
+            <li>Chez {name}, vérifie que ce dépôt apparaît dans la liste.</li>
+            <li>S'il n'y est pas, relie GitHub, puis coche-le dans l'application {name}.</li>
           </ul>
         ) : (
-          <p>{denied.state === "trying" ? "Vérification…" : "Dès que tu reviens de GitHub, le déploiement part."}</p>
+          <p>
+            {denied.state === "trying"
+              ? "Vérification…"
+              : "Relie GitHub et coche ce dépôt, sans rien créer là-bas. Au retour, le déploiement part."}
+          </p>
         )}
       </div>
       <div className="flex wrap">
         <a className="btn pri" href={project.installUrl ?? "https://github.com"} target="_blank" rel="noreferrer">
           <Icon name="ext" />
-          Autoriser {name} sur GitHub
+          Autoriser chez {name}
         </a>
         {denied.state === "stuck" && (
           <button type="button" className="btn" onClick={retry}>

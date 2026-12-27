@@ -166,7 +166,7 @@ export function Hosts(props: HostsProps & { alwaysOn: boolean; suggested: HostId
                   <p className="hint">
                     {name} doit avoir accès au dépôt.{" "}
                     <a className="link" href={known.installUrl} target="_blank" rel="noreferrer">
-                      Autoriser sur GitHub
+                      L'autoriser chez {name}
                     </a>
                   </p>
                 )}
