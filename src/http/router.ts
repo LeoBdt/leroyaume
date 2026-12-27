@@ -8,6 +8,7 @@ import {
   parseHostChoice,
   readDeployments,
   readServiceLogs,
+  stopService,
 } from "../core/deployments";
 import { disconnectGithub, readGithub } from "../core/github";
 import { inspectRepository, readRepositoryIcon } from "../core/github-app";
@@ -75,6 +76,7 @@ const STATUS: Record<RefusalCode, number> = {
   host_gone: 409,
   host_repository: 409,
   host_running: 409,
+  not_running: 409,
   no_host: 409,
   no_repository: 409,
   deploying: 409,
@@ -203,9 +205,12 @@ async function handleProjects(request: Request, env: Env, route: string, member:
     const { confirm } = ((await readJson(request)) ?? {}) as { confirm?: unknown };
     return json(await removeService(db, hostAccess(env), member, id, service, confirm));
   }
-  const [, deployed, action] = rest.match(/^\/services\/([0-9a-f]{16})\/(deploy|logs)$/) ?? [];
+  const [, deployed, action] = rest.match(/^\/services\/([0-9a-f]{16})\/(deploy|stop|logs)$/) ?? [];
   if (deployed && action === "deploy" && method === "POST") {
     return deployService(db, hostAccess(env), founders(env), member, id, deployed).then(done);
+  }
+  if (deployed && action === "stop" && method === "POST") {
+    return stopService(db, hostAccess(env), member, id, deployed).then(done);
   }
   if (deployed && action === "logs" && method === "GET") {
     const source = new URL(request.url).searchParams.get("source");

@@ -13,7 +13,7 @@ déclenche leurs déploiements et leur attribue un sous-domaine. Il ne remplace 
 1. **Un seul cœur, trois façades.** Toute capacité vit dans la couche de services. L'interface web,
    l'API HTTP et le serveur MCP n'en sont que des façades. Une action possible dans l'interface doit
    exister comme outil MCP, et inversement. Pas de logique métier dans une façade.
-2. **Hébergeurs en modules.** Chaque hébergeur implémente le même contrat (créer, déployer, lire l'état
+2. **Hébergeurs en modules.** Chaque hébergeur implémente le même contrat (créer, déployer, arrêter, lire l'état
    et les journaux, lister les noms des variables, rattacher un domaine, supprimer). Le cœur ne connaît aucun
    hébergeur par son nom. Ajouter un hébergeur = ajouter un module, sans toucher aux projets existants.
 3. **Les services externes sont appelés par leur API**, avec un jeton au périmètre minimal. Les serveurs

@@ -25,7 +25,18 @@ export function DeployButton({ project }: { project: Project }) {
   }
   const several = project.services.length > 1;
   const again = project.services.every(({ status }) => status !== null);
-  const label = several ? (again ? "Tout redéployer" : "Tout déployer") : again ? "Redéployer" : "Déployer";
+  const off = project.services.every(({ status }) => status === "removed");
+  const label = off
+    ? several
+      ? "Tout relancer"
+      : "Relancer"
+    : several
+      ? again
+        ? "Tout redéployer"
+        : "Tout déployer"
+      : again
+        ? "Redéployer"
+        : "Déployer";
   const active = project.services.every(({ status }) => isActive(status));
   return (
     <button

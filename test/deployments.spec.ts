@@ -55,6 +55,11 @@ function fakeRailway() {
       railway.runs.push({ id, service: String(variables.service) });
       return { serviceInstanceDeployV2: id };
     }
+    if (query.includes("deploymentRemove(")) {
+      const run = railway.runs.find(({ id }) => id === variables.id);
+      if (run) run.status = "REMOVING";
+      return { deploymentRemove: true };
+    }
     if (query.includes("deployments(")) {
       return Object.fromEntries(
         Object.entries(variables as Record<string, { serviceId: string }>).map(([name, { serviceId }]) => [
@@ -263,6 +268,55 @@ describe("lancer un déploiement", () => {
   });
 });
 
+describe("arrêter un service", () => {
+  const stop = (who: Person, { id, services }: Made) => send(who, "POST", `/${id}/services/${services[0]?.id}/stop`);
+
+  it("l'éteint en gardant son adresse, puis le rallume sans rien recréer", async () => {
+    const project = await create(owner);
+    expect(await errorOf(await stop(owner, project))).toBe("not_running");
+    await deploy(owner, project);
+    expect(await errorOf(await stop(owner, project))).toBe("deploying");
+    railway.status = "SUCCESS";
+    await history(owner, project);
+    const [before] = (await show(owner, project)).services;
+    expect((await stop(owner, project)).status).toBe(200);
+    expect((await show(owner, project)).services[0]).toMatchObject({ status: "removed", url: before?.url });
+    expect((await history(owner, project)).deployments).toMatchObject([{ status: "removed" }]);
+    expect((await deploy(owner, project)).status).toBe(200);
+    expect(railway.count("serviceCreate")).toBe(1);
+    const { results } = await env.DB.prepare(
+      "SELECT outcome FROM audit_log WHERE action = 'project.stop' ORDER BY id",
+    ).all<{ outcome: string }>();
+    expect(results.at(-1)).toEqual({ outcome: "ok" });
+  });
+
+  it("éteint aussi la version qui tourne derrière un échec", async () => {
+    const project = await create(owner);
+    await deploy(owner, project);
+    railway.status = "SUCCESS";
+    await history(owner, project);
+    await deploy(owner, project);
+    for (const [index, run] of railway.runs.entries()) run.status = index === 0 ? "SUCCESS" : "FAILED";
+    expect((await history(owner, project)).deployments[0]?.status).toBe("failed");
+    expect((await stop(owner, project)).status).toBe(200);
+    expect(railway.count("deploymentRemove")).toBe(2);
+    expect((await history(owner, project)).deployments.map(({ status }) => status)).toEqual(["removed", "removed"]);
+  });
+
+  it("est réservé à qui gère le projet, et dit pourquoi il échoue", async () => {
+    const project = await create(owner);
+    await deploy(owner, project);
+    railway.status = "SUCCESS";
+    await history(owner, project);
+    expect((await stop(await signIn(), project)).status).toBe(403);
+    railway.refuse = { deploymentRemove: "Rate limit exceeded" };
+    expect(await errorOf(await stop(owner, project))).toBe("host_busy");
+    expect((await show(owner, project)).services[0]?.status).toBe("ok");
+    railway.refuse = {};
+    expect((await stop(owner, project)).status).toBe(200);
+  });
+});
+
 describe("droits sur un déploiement", () => {
   it("exige une session, notre origine et le jeton anti-falsification", async () => {
     const project = await create(owner);
@@ -270,6 +324,7 @@ describe("droits sur un déploiement", () => {
     const { "X-CSRF-Token": _token, ...unproven } = owner.headers;
     for (const [method, path] of [
       ["POST", `/services/${project.services[0]?.id}/deploy`],
+      ["POST", `/services/${project.services[0]?.id}/stop`],
       ["PUT", "/host"],
       ["DELETE", "/host"],
     ] as const) {

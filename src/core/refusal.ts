@@ -26,6 +26,7 @@ export type RefusalCode =
   | "host_gone"
   | "host_repository"
   | "host_running"
+  | "not_running"
   | "no_host"
   | "no_repository"
   | "deploying"

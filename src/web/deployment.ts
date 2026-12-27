@@ -61,6 +61,9 @@ export const RUNS = {
 export const isActive = (status: RunStatus | null) =>
   status === "waiting" || status === "building" || status === "deploying";
 
+/** Il y a quelque chose à éteindre : une version en ligne, ou qui tourne peut-être derrière un échec. */
+export const canStop = (status: RunStatus | null) => status === "ok" || status === "failed";
+
 /** L'état d'un projet est celui de son service qui demande le plus d'attention. */
 export function deploymentOf({ host, services }: Pick<Project, "host" | "services">): Deployment {
   const has = (wanted: (status: RunStatus | null) => boolean) => services.some(({ status }) => wanted(status));

@@ -100,6 +100,8 @@ export interface HostModule {
   connect(access: string, place: Place, service: string, plan: Plan): Promise<void>;
   /** Déploie la dernière version de la branche, et renvoie l'identifiant du déploiement. */
   launch(access: string, place: Place, service: string): Promise<string>;
+  /** Éteint une version en ligne. Le service, son adresse et ses réglages restent. */
+  stop(access: string, run: string): Promise<void>;
   /** Les derniers déploiements de chaque service, en une seule demande. */
   readRuns(access: string, place: Place, services: readonly string[]): Promise<Map<string, Run[]>>;
   readLogs(access: string, run: string, source: LogSource): Promise<LogLine[]>;

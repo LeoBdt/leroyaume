@@ -18,6 +18,7 @@ import { ServiceRow } from "../services/ServiceRow";
 import { suggestSubdomain } from "../subdomain";
 import { CardHead, Confirm, Icon, Pill } from "../ui";
 import type { Context } from "./context";
+import { usePower } from "./deploying";
 
 type RowProps = Context & {
   open: boolean;
@@ -68,6 +69,7 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
     onService(service.id);
     navigate(`/projets/${project.id}/journaux`);
   };
+  const power = usePower(project, [service]);
   const removable = !(busy || !manage || project.services.length === 1);
   return (
     <>
@@ -95,9 +97,9 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
                 <strong className="t">Journaux</strong>
                 <Icon name="chevron" />
               </button>
-              <button type="button" className="prow" disabled>
-                <Icon name="pause" />
-                <strong className="t">Arrêter</strong>
+              <button type="button" className="prow" disabled={!power.able} onClick={power.act}>
+                <Icon name={power.icon} />
+                <strong className="t">{power.label}</strong>
               </button>
               <button type="button" className="prow danger" disabled={!removable} onClick={() => setAsking("remove")}>
                 <Icon name="trash" />
@@ -114,9 +116,9 @@ function Existing({ service, ...context }: RowProps & { service: Service }) {
                 <Icon name="term" />
                 Journaux
               </button>
-              <button type="button" className="btn" disabled>
-                <Icon name="pause" />
-                Arrêter
+              <button type="button" className="btn" disabled={!power.able} onClick={power.act}>
+                <Icon name={power.icon} />
+                {power.label}
               </button>
               <button type="button" className="btn danger" disabled={!removable} onClick={() => setAsking("remove")}>
                 <Icon name="trash" />

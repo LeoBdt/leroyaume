@@ -84,12 +84,14 @@ interface RawRun {
   id: string;
   status: string;
   createdAt: string;
+  /** Vrai aussi pendant un démarrage : ne dit quelque chose que d'une version en ligne. */
+  deploymentStopped?: boolean | null;
   meta?: { commitHash?: unknown; commitMessage?: unknown } | null;
 }
 
-const toRun = ({ id, status, createdAt, meta }: RawRun): Run => ({
+const toRun = ({ id, status, createdAt, deploymentStopped, meta }: RawRun): Run => ({
   id,
-  status: STATUSES[status] ?? "waiting",
+  status: status === "SUCCESS" && deploymentStopped ? "removed" : (STATUSES[status] ?? "waiting"),
   commit: typeof meta?.commitHash === "string" ? meta.commitHash : null,
   message: typeof meta?.commitMessage === "string" ? meta.commitMessage : null,
   at: Date.parse(createdAt),
@@ -260,6 +262,10 @@ export const railway: HostModule = {
     return id;
   },
 
+  async stop(access, run) {
+    await ask(access, "stop", "mutation ($id: String!) { deploymentRemove(id: $id) }", { id: run });
+  },
+
   async readRuns(access, place, services) {
     const names = services.map((_, index) => `s${index}`);
     const found = await ask<Record<string, { edges: { node: RawRun }[] }>>(
@@ -269,7 +275,7 @@ export const railway: HostModule = {
         ${names
           .map(
             (name) =>
-              `${name}: deployments(input: $${name}, first: ${RUNS}) { edges { node { id status createdAt meta } } }`,
+              `${name}: deployments(input: $${name}, first: ${RUNS}) { edges { node { id status createdAt deploymentStopped meta } } }`,
           )
           .join("\n")}
       }`,

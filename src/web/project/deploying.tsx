@@ -1,16 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ApiError, type Deployment, deployService, fetchDeployments, type Project, repositoryPage } from "../api";
-import { isActive, PROVIDERS } from "../deployment";
+import {
+  ApiError,
+  type Deployment,
+  deployService,
+  fetchDeployments,
+  type Project,
+  repositoryPage,
+  stopService,
+} from "../api";
+import { canStop, isActive, PROVIDERS } from "../deployment";
 import { Confirm, Icon } from "../ui";
 import { insist, watchPause } from "./attempts";
 
 /** Lancer un déploiement et le suivre, depuis n'importe quel onglet du projet. */
 
-/** Projets à déployer dès que leur page s'ouvre : juste créés, ou demandés depuis une liste. */
-const asked = new Set<string>();
+type Action = "deploy" | "stop";
+
+/** Ce qu'il faut lancer dès que la page d'un projet s'ouvre : il vient d'être créé, ou on l'a demandé dans une liste. */
+const asked = new Map<string, Action>();
 const ASKED = "deploiement-demande";
-export function askDeploy(id: string): void {
-  asked.add(id);
+export function askDeploy(id: string, action: Action = "deploy"): void {
+  asked.set(id, action);
   window.dispatchEvent(new Event(ASKED));
 }
 
@@ -30,8 +40,10 @@ export interface Deploying {
   problem: string | null;
   /** Lance ces services, ou tous. Demande d'abord confirmation si l'un d'eux a déjà été déployé. */
   start: (services?: string[]) => void;
-  /** Les services à redéployer, tant que la personne n'a pas confirmé. */
-  asking: string[] | null;
+  /** Éteint ces services, ou tous, une fois confirmé. */
+  stop: (services?: string[]) => void;
+  /** Ce que la personne doit encore confirmer. */
+  asking: { action: Action; services: string[] } | null;
   answer: (yes: boolean) => void;
   retry: () => void;
 }
@@ -47,15 +59,15 @@ export function useDeploying(
   project: Project | undefined,
   reload: () => Promise<unknown>,
   onFailure: (message: string) => void,
-  onGranted: () => void,
+  onDone: (message: string) => void,
 ): Deploying {
   const [launching, setLaunching] = useState(false);
   const [denied, setDenied] = useState<Denied | null>(null);
   const [read, setRead] = useState<Awaited<ReturnType<typeof fetchDeployments>> | null>(null);
   const [round, setRound] = useState(0);
-  const [asking, setAsking] = useState<string[] | null>(null);
-  const latest = useRef({ project, reload, onFailure, onGranted });
-  latest.current = { project, reload, onFailure, onGranted };
+  const [asking, setAsking] = useState<Deploying["asking"]>(null);
+  const latest = useRef({ project, reload, onFailure, onDone });
+  latest.current = { project, reload, onFailure, onDone };
   const stop = useRef(() => {});
   const running = useRef(false);
   const id = project?.id;
@@ -105,14 +117,39 @@ export function useDeploying(
     (services?: string[]) => {
       const all = latest.current.project?.services ?? [];
       const chosen = services ?? all.map((service) => service.id);
-      if (all.some(({ id: service, status }) => status !== null && chosen.includes(service))) setAsking(chosen);
+      const running = all.some(({ id: service, status }) => canStop(status) && chosen.includes(service));
+      if (running) setAsking({ action: "deploy", services: chosen });
       else begin(chosen);
     },
     [begin],
   );
+  const askStop = useCallback((services?: string[]) => {
+    const all = latest.current.project?.services ?? [];
+    const chosen = all.filter(({ id: service, status }) => canStop(status) && (services?.includes(service) ?? true));
+    if (chosen.length > 0) setAsking({ action: "stop", services: chosen.map((service) => service.id) });
+  }, []);
+  const halt = async (services: string[]) => {
+    if (!id || running.current) return;
+    running.current = true;
+    setLaunching(true);
+    let failure = "";
+    for (const service of services) {
+      await stopService(id, service).catch((error: Error) => {
+        failure ||= error.message;
+      });
+    }
+    running.current = false;
+    setLaunching(false);
+    setRound((current) => current + 1);
+    await latest.current.reload().catch(() => {});
+    if (failure) latest.current.onFailure(failure);
+    else latest.current.onDone(services.length > 1 ? "Les services sont arrêtés" : "Le service est arrêté");
+  };
   const answer = (yes: boolean) => {
     setAsking(null);
-    if (yes && asking) begin(asking);
+    if (!yes || !asking) return;
+    if (asking.action === "stop") halt(asking.services);
+    else begin(asking.services);
   };
 
   const waiting = useRef(denied);
@@ -128,7 +165,7 @@ export function useDeploying(
         // Le premier service qui part prouve l'accès : inutile d'attendre les autres pour le dire.
         services = await launch(services, () => {
           setDenied(null);
-          latest.current.onGranted();
+          latest.current.onDone("Accès au dépôt confirmé. Le déploiement est lancé.");
         });
         setDenied(services.length > 0 ? { services, state: "trying" } : null);
         return services.length === 0;
@@ -160,11 +197,16 @@ export function useDeploying(
   const ready = Boolean(project?.access.manage && project.host && project.repository && !project.deletedAt);
   useEffect(() => {
     if (!id || !ready) return;
-    const check = () => asked.delete(id) && start();
+    const check = () => {
+      const action = asked.get(id);
+      asked.delete(id);
+      if (action === "deploy") start();
+      if (action === "stop") askStop();
+    };
     check();
     window.addEventListener(ASKED, check);
     return () => window.removeEventListener(ASKED, check);
-  }, [id, ready, start]);
+  }, [id, ready, start, askStop]);
 
   // Suit l'état tant que la page est visible. `round` relance la lecture juste après un lancement.
   const deployed = Boolean(project?.settings && project.services.some(({ status }) => status !== null));
@@ -207,29 +249,38 @@ export function useDeploying(
     history: read?.deployments ?? (deployed ? null : []),
     problem: read?.problem ?? null,
     start,
+    stop: askStop,
     asking,
     answer,
     retry,
   };
 }
 
-/** Un redéploiement repart de zéro : ce que le programme a écrit sur son disque disparaît. */
-export function RedeployConfirm({ project }: { project: Project }) {
+/** Le bouton qui éteint ces services, ou les rallume quand ils sont tous éteints. */
+export function usePower(project: Project, services: Project["services"][number][]) {
+  const { launching, start, stop } = useDeployingContext();
+  const ids = services.map(({ id }) => id);
+  const free = project.access.manage && !launching;
+  const off = services.every(({ status }) => status === "removed");
+  if (off) {
+    const able = free && Boolean(project.host && project.repository);
+    return { off, label: "Relancer", icon: "up", able, act: () => start(ids) } as const;
+  }
+  const busy = services.some(({ status }) => isActive(status));
+  const able = free && !busy && services.some(({ status }) => canStop(status));
+  return { off, label: "Arrêter", icon: "pause", able, act: () => stop(ids) } as const;
+}
+
+/** Redéployer comme arrêter efface ce que le programme a écrit sur son disque. */
+export function DeployConfirm({ project }: { project: Project }) {
   const { asking, answer } = useDeployingContext();
-  if (!asking || !project.host) return null;
-  const [only, ...others] = project.services.filter(({ id }) => asking.includes(id));
+  if (!asking) return null;
+  const [only, ...others] = project.services.filter(({ id }) => asking.services.includes(id));
   const name = project.services.length > 1 && others.length === 0 ? only?.name : project.name;
+  const action = asking.action === "stop" ? "Arrêter" : "Redéployer";
   return (
-    <Confirm
-      title={`Redéployer ${name} ?`}
-      action="Redéployer"
-      onConfirm={() => answer(true)}
-      onClose={() => answer(false)}
-    >
-      <p>
-        Les fichiers écrits par le programme sont effacés, comme une base SQLite, sauf dans un volume{" "}
-        {PROVIDERS[project.host.id]}. Une base de données à part n'est pas touchée.
-      </p>
+    <Confirm title={`${action} ${name} ?`} action={action} onConfirm={() => answer(true)} onClose={() => answer(false)}>
+      <p>Les fichiers enregistrés hors d'un volume seront perdus.</p>
     </Confirm>
   );
 }

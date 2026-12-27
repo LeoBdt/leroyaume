@@ -158,6 +158,61 @@ export async function deployService(
   if (!outcome.ok) throw new Refusal(outcome.code);
 }
 
+/** Éteint un service. Il garde son adresse et ses réglages, et un déploiement le rallume. */
+export async function stopService(
+  db: D1Database,
+  access: HostAccess,
+  actor: Member,
+  id: string,
+  serviceId: string,
+): Promise<void> {
+  const { project } = await load(db, actor, id);
+  const known = project.services.find((service) => service.id === serviceId);
+  const entry = { action: "project.stop", detail: { service: known?.name ?? serviceId } };
+  await demand(db, project.access.manage, actor, id, entry);
+  if (!known) throw new Refusal("not_found");
+  const hosting = await readHosting(db, id);
+  const place = hosting?.place;
+  const row = await db
+    .prepare("SELECT host_id FROM services WHERE id = ?")
+    .bind(serviceId)
+    .first<{ host_id: string | null }>();
+  const hostId = row?.host_id;
+  if (!hosting || !place || !hostId) throw new Refusal("not_running");
+  await hold(db, id, hosting);
+  try {
+    const stopped = await callHost(db, access, hosting, actor.id, async (module, token) => {
+      const runs = (await module.readRuns(token, place, [hostId])).get(hostId) ?? [];
+      const last = runs.at(-1);
+      if (last && isActive(last.status)) throw new Refusal("deploying");
+      // Derrière un déploiement raté, la version d'avant tourne encore. Un programme qui a planté peut être relancé.
+      const live = runs.filter((run) => run.status === "ok" || (run === last && run.status === "failed"));
+      for (const run of live) await module.stop(token, run.id);
+      return live.map((run) => run.id);
+    });
+    await db.batch([
+      ...stopped.map((run) =>
+        db
+          .prepare("UPDATE deployments SET status = 'removed' WHERE external_id = ? AND service_id = ?")
+          .bind(run, serviceId),
+      ),
+      auditStatement(db, { ...entry, actorId: actor.id, projectId: id, outcome: "ok" }),
+    ]);
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    await auditStatement(db, {
+      ...entry,
+      actorId: actor.id,
+      projectId: id,
+      outcome: "failed",
+      detail: { ...entry.detail, reason: error.code },
+    }).run();
+    throw error;
+  } finally {
+    await db.prepare("UPDATE hostings SET busy_until = 0, checked_at = 0 WHERE project_id = ?").bind(id).run();
+  }
+}
+
 async function publish(
   db: D1Database,
   access: HostAccess,

@@ -61,6 +61,7 @@ const MESSAGES: Partial<Record<RefusalCode | string, string>> = {
   host_busy: "L'hébergeur demande d'attendre. Réessaie dans quelques minutes.",
   host_refused: "L'hébergeur a refusé. La limite de ton offre est peut-être atteinte.",
   host_gone: "Le projet n'est plus chez l'hébergeur, ou son compte n'y a plus accès. Déploie pour le recréer.",
+  not_running: "Ce service ne tourne pas.",
   host_running: "Le projet tourne encore chez son hébergeur. Retire-le d'abord, dans Réglages.",
   no_host: "Choisis d'abord un hébergeur, dans Réglages.",
   no_repository: "Lie d'abord un dépôt, dans Réglages.",
@@ -193,6 +194,8 @@ export const purgeProject = (id: string, confirm: string) =>
 
 export const deployService = (id: string, service: string) =>
   send("POST", `/api/projects/${id}/services/${service}/deploy`);
+export const stopService = (id: string, service: string) =>
+  send("POST", `/api/projects/${id}/services/${service}/stop`);
 export const fetchDeployments = (id: string) =>
   request<{ deployments: Deployment[]; problem: string | null }>(`/api/projects/${id}/deployments`);
 export const fetchLogs = (id: string, service: string, source: LogSource) =>

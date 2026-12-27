@@ -1,5 +1,5 @@
 import { updateProject } from "../api";
-import { deploymentOf, isActive } from "../deployment";
+import { canStop, deploymentOf, isActive } from "../deployment";
 import { addressOf, DOMAIN, formatDate, KIND_LABELS, reachedAt } from "../labels";
 import { ProviderTag, StatusPill } from "../ProjectCard";
 import { usePhone } from "../phone";
@@ -194,7 +194,7 @@ function Sheet({ details: { project }, settings, service }: Context) {
 }
 
 function ServiceList({ details: { project } }: Context) {
-  const { launching, start } = useDeployingContext();
+  const { launching, start, stop } = useDeployingContext();
   const deployable = project.access.manage && project.host && project.repository && !launching;
   const page = `/projets/${project.id}/services`;
   return (
@@ -225,6 +225,16 @@ function ServiceList({ details: { project } }: Context) {
               onClick={() => start([service.id])}
             >
               <Icon name="up" />
+            </button>
+            <button
+              type="button"
+              className="btn sm"
+              aria-label={`Arrêter ${service.name}`}
+              title={`Arrêter ${service.name}`}
+              disabled={!project.access.manage || launching || !canStop(service.status)}
+              onClick={() => stop([service.id])}
+            >
+              <Icon name="pause" />
             </button>
           </li>
         ))}

@@ -1,5 +1,5 @@
 import type { Project } from "./api";
-import { deploymentOf } from "./deployment";
+import { canStop, deploymentOf } from "./deployment";
 import { mainService, reachedAt } from "./labels";
 import { Popover } from "./Popover";
 import { askDeploy } from "./project/deploying";
@@ -53,7 +53,15 @@ export function ProjectMenu({ project }: { project: Project }) {
         <Icon name="up" />
         Déployer
       </button>
-      <button type="button" className="mi" disabled>
+      <button
+        type="button"
+        className="mi"
+        disabled={!manage || status === "run" || !project.services.some((service) => canStop(service.status))}
+        onClick={() => {
+          askDeploy(project.id, "stop");
+          navigate(page);
+        }}
+      >
         <Icon name="pause" />
         Arrêter
       </button>
