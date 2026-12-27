@@ -1376,6 +1376,60 @@ ul.opts {
   cursor: default;
   opacity: 0.75;
 }
+.opt.still.live {
+  opacity: 1;
+}
+.accounts {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+}
+.accounts > .btn {
+  justify-self: start;
+}
+.account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 13px;
+  width: 100%;
+  min-height: 55px;
+  border: 1px solid var(--line);
+  /* À plus d'un rayon du bord de sa carte : la moitié de son rayon. */
+  border-radius: calc(var(--r) / 2);
+  padding: 8px 13px;
+  background: var(--surface);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.account .t {
+  display: grid;
+  min-width: 0;
+}
+.account strong {
+  color: var(--ink);
+}
+.account small {
+  font-size: 13px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+button.account {
+  cursor: pointer;
+}
+button.account:hover:enabled {
+  border-color: var(--line-2);
+}
+.account[aria-pressed="true"] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+button.account:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
 .host::before {
   content: "";
   display: inline-block;
@@ -2184,6 +2238,9 @@ select.inp {
     grid-auto-columns: minmax(0, 1fr);
     width: 100%;
     border-radius: var(--r);
+  }
+  .accounts > .btn {
+    justify-self: stretch;
   }
   .seg button {
     min-height: 44px;

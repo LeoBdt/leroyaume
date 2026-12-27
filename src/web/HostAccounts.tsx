@@ -15,7 +15,7 @@ const RESULTS: Record<string, string> = {
 };
 
 /** Message laissé dans l'adresse au retour de l'hébergeur. */
-function readResult(): string | null {
+export function readResult(): string | null {
   const query = new URLSearchParams(location.search);
   const result = HOSTS.map(({ id }) => query.get(id)).find((value) => value !== null);
   return result ? (RESULTS[result] ?? null) : null;

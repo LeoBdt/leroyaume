@@ -24,7 +24,7 @@ export type {
   TeamMember,
 };
 
-export type NewProjectInput = Partial<ProjectInput> & Pick<NewProject, "services">;
+export type NewProjectInput = Partial<ProjectInput> & Pick<NewProject, "services"> & Partial<Pick<NewProject, "host">>;
 
 /** Ce que l'on voit d'un autre membre quand on ne gère pas les droits. */
 export type MemberSummary = Omit<Member, "overrides" | "permissions" | "projectLimit" | "suspendedBy" | "revision"> &

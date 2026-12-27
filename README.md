@@ -71,7 +71,7 @@ Ce que couvrent les tests :
 | `test/rights.spec.ts`         | Rôles, réglage des droits, suspension, demandes simultanées, protection des modifications. |
 | `test/projects.spec.ts`       | Création, adresses, limites, rôles, projets privés, équipe, corbeille et protections.      |
 | `test/github.spec.ts`         | Liaison GitHub (simulé), actualisation sans GitHub, pannes, jeton révoqué, jamais gardé.   |
-| `test/hosts.spec.ts`          | Comptes d'hébergeur (simulés) : liaison, chiffrement, compte commun, accès renouvelé.      |
+| `test/hosts.spec.ts`          | Comptes d'hébergeur (simulés) : liaison, chiffrement, accès renouvelé, compte d'un projet. |
 | `test/detect.spec.ts`         | Type deviné d'après les fichiers, accès limité à un dépôt et rendu.                        |
 | `test/environment.spec.ts`    | Le logo n'est bleu que sur le vrai site, et le commit ne suit la version qu'ailleurs.      |
 | `test/preview.spec.ts`        | Aperçu de lien et icône dans les deux environnements, sans rien dire d'un projet.          |

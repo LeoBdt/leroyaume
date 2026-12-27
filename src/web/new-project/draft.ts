@@ -28,6 +28,8 @@ export interface Draft {
   /** Images trouvées dans le dépôt, et celle qui est choisie. */
   icons: readonly string[];
   icon: IconChoice | null;
+  /** Où le projet tournera. `undefined` : pas encore regardé, le site propose le compte de la personne. */
+  host?: NonNullable<Project["host"]> | null;
 }
 
 /** Changer de type, en gardant ce que montre le dépôt : un site peut avoir son propre serveur. */
@@ -117,4 +119,5 @@ export const toInput = (draft: Draft): NewProjectInput => ({
   branch: draft.repository?.defaultBranch ?? "main",
   private: draft.private,
   services: keptServices(draft).map(toServiceInput),
+  host: draft.host ?? null,
 });

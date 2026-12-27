@@ -18,6 +18,7 @@ const project = (change: Partial<Project>): Project => ({
   deletedAt: null,
   role: null,
   access: {} as ReturnType<typeof accessOf>,
+  host: null,
   ...change,
 });
 

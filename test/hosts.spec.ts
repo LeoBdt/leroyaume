@@ -352,3 +352,63 @@ describe("renouvellement de l'accès", () => {
     expect(await open(chief, null)).toBe("acces-court-1");
   });
 });
+
+describe("hébergeur d'un projet", () => {
+  const SERVICE = { name: "site", kind: "site", subdomain: null };
+  let count = 0;
+  const create = (who: Person, host: unknown) =>
+    call("/api/projects", {
+      method: "POST",
+      headers: who.headers,
+      body: JSON.stringify({ name: `Projet ${++count}`, services: [SERVICE], ...(host !== undefined && { host }) }),
+    });
+  const hostOf = async (response: Response) => ((await response.json()) as { project: { host: unknown } }).project.host;
+
+  it("se crée sans hébergeur, ou sur le compte relié de la personne", async () => {
+    const who = await signIn();
+    fakeRailway();
+    expect(await hostOf(await create(who, undefined))).toBeNull();
+    const refused = await create(who, { id: "railway", shared: false });
+    expect([refused.status, await errorOf(refused)]).toEqual([409, "host_missing"]);
+    await link(who);
+    const created = await create(who, { id: "railway", shared: false });
+    expect(created.status).toBe(201);
+    expect(await hostOf(created)).toEqual({ id: "railway", shared: false });
+    // Les autres membres voient où il tourne, pas le compte de qui.
+    const seen = (await (await (await signIn()).get("/api/projects")).json()) as { projects: { host: unknown }[] };
+    expect(seen.projects.map(({ host }) => host)).toContainEqual({ id: "railway", shared: false });
+    expect(await rows("audit_log")).toContain("host_missing");
+  });
+
+  it("refuse le compte d'un autre, un compte à relier et un choix mal formé", async () => {
+    const [who, other] = [await signIn(), await signIn()];
+    fakeRailway();
+    await link(other);
+    expect(await errorOf(await create(who, { id: "railway", shared: false }))).toBe("host_missing");
+    await link(who);
+    await env.DB.prepare("UPDATE host_accounts SET lost_at = 1 WHERE member_id = ?").bind(who.id).run();
+    expect(await errorOf(await create(who, { id: "railway", shared: false }))).toBe("host_relink");
+    for (const host of [
+      { id: "ailleurs", shared: false },
+      { id: "railway" },
+      { id: "railway", shared: 1 },
+      "railway",
+    ]) {
+      expect(await errorOf(await create(who, host))).toBe("invalid");
+    }
+    expect(await errorOf(await create(who, { id: "railway", shared: false, memberId: other.id }))).toBe("invalid");
+  });
+
+  it("réserve le compte commun à qui en a le droit", async () => {
+    const [who, admonce, chief] = [await signIn(), await signIn("admonce"), await signIn("fullonce")];
+    fakeRailway();
+    const shared = { id: "railway", shared: true };
+    await unlink(chief, true);
+    expect(await errorOf(await create(admonce, shared))).toBe("host_missing");
+    await link(chief, true);
+    const refused = await create(who, shared);
+    expect([refused.status, await errorOf(refused)]).toEqual([403, "forbidden"]);
+    expect(await hostOf(await create(admonce, shared))).toEqual(shared);
+    expect(await hostOf(await create(chief, shared))).toEqual(shared);
+  });
+});

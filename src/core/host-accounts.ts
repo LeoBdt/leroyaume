@@ -67,6 +67,23 @@ export async function listHosts(db: D1Database, access: HostAccess, member: Memb
   }));
 }
 
+/** Le compte d'un hébergeur qui peut encore servir : celui d'une personne, ou le compte commun (`member_id` vide). */
+export const USABLE_ACCOUNT = "SELECT 1 FROM host_accounts WHERE host = ? AND member_id IS ? AND lost_at IS NULL";
+
+/** Pourquoi cette personne ne peut pas faire tourner un projet sur ce compte, ou `null` si elle le peut. */
+export async function hostRefusal(
+  db: D1Database,
+  member: Member,
+  choice: { id: HostId; shared: boolean },
+): Promise<"forbidden" | "host_missing" | "host_relink" | null> {
+  if (choice.shared && !member.permissions.includes("hosts.use_shared")) return "forbidden";
+  const row = await db
+    .prepare("SELECT lost_at FROM host_accounts WHERE host = ? AND member_id IS ?")
+    .bind(choice.id, choice.shared ? null : member.id)
+    .first<{ lost_at: number | null }>();
+  return !row ? "host_missing" : row.lost_at !== null ? "host_relink" : null;
+}
+
 /** Adresse où la personne donne son accord. `shared` : pour le compte commun. */
 export async function hostAuthorizeUrl(
   access: HostAccess,
